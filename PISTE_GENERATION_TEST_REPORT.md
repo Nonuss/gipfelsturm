@@ -885,3 +885,14 @@ Nicht geprüft: echtes Handy (Finger, Kerbe, Safari), die Bewegung der Einblendu
 ## Münzen im Serienrennen nach der richtigen Disziplin (v58, 2026-11-25)
 
 Die Shop-Münzen eines Serienrennens richteten sich nach der zuletzt gewählten Disziplin statt nach der des Rennens (Flutlicht-Slalom nach Super-G: 26 statt 15). Jetzt zählt die Disziplin des gefahrenen Rennens. Geprüft am Zielbildschirm (Zeit und Tore von Hand gesetzt): Flutlicht-Slalom 15, Morgenrot 20, Nebelwand 26, Schneesturm 32, jeweils gleich nach vorherigem Slalom und vorheriger Abfahrt; die vier Hauptrennen unverändert 15 / 20 / 26 / 32.
+
+## Keine Quadratkante mehr um den Fahrer, glatte Spuren (v59, 2026-11-30)
+
+| Rückmeldung | Ursache und Änderung |
+|---|---|
+| Im Tiefschnee (Heli) ein großes Quadrat um den Fahrer mit harter Kante, wandert mit | Das war die Pulverschicht (`src/powder.js`, 18 mal 18 m um den Fahrer, darin die eingeschnittene Rinne). Sie wurde anders berechnet als der Boden darunter: genaue Geländehöhe statt der Dreiecke des Boden-Meshes, feinere Normalen, keine Schattierung (Mulden, Waldboden), auf Niedrig volle statt sparsamer Schnee-Darstellung. Jetzt liest sie Höhe, Normale, Schatten, Pulver und Schattierung aus demselben Gitter mit denselben Formeln wie die Heli-Kacheln bzw. die Endlos-Stücke und interpoliert über dieselben Dreiecke; Material-Schalter (Heli-Schatten, Niedrig, Ultra) wie beim Boden. Mit und ohne Schicht ist das Bild am Rand jetzt gleich. Nebenbei schneller: Gelände wird nur noch an den Gitterknoten abgefragt statt an jedem der bis zu 2.000 Punkte |
+| Spuren und Ski wirken abgehackt, auf Niedrig schlimmer | Zwei Ursachen. Die Rinne in der Schicht folgte der Spurtextur nur an den Gitterpunkten (0,4 bis 0,8 m), schmale Skirillen fielen dazwischen; jetzt über die Gitterweite gemittelt. Und jede Spur bestand aus einem Rechteck pro Bild mit nur gut einem Bildpunkt weichem Rand, schräge Spuren wurden treppig; jetzt verbindet ein durchgehendes Band die Abdrücke von Bild zu Bild (Ski und Brett), der Rand ist über rund drei Bildpunkte weich |
+
+Tests: Heli auf Hoch, Niedrig und Ultra sowie Freeride auf Hoch und Niedrig im Tiefschnee, je Bild mit und ohne Schicht verglichen (Differenzbild ohne Kante), Spurtextur ausgelesen (glatte Linien und Kurven, auch Snowboard), alle Modi mit Ski und Brett gestartet, keine Fehler. Rechenzeit je Spielschritt im Heli 0,3 ms.
+
+Nicht geprüft: an Noahs PC bei echter Bildrate; auf Niedrig bleiben die feinen Skirillen bei sehr schräger Fahrt leicht wellig (Auflösung der Spurtextur 4,7 cm), deutlich weicher als vorher.

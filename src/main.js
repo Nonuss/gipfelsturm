@@ -9,7 +9,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as C from './course.js';
 import { World, loadModels, SUN_DIR } from './world.js';
-import { SnowTracks } from './snow.js';
+import { SnowTracks, snowUniforms } from './snow.js';
 import { SkiPhysics } from './physics.js';
 import { Skier, BUTTER_TH } from './skier.js';
 import { Ghost } from './ghost.js';
@@ -230,6 +230,7 @@ function applyQuality() {
   }
   if (dust) dust.points.visible = Q.dust;
   if (patch && Q.patch > 0 && patch.cell !== Q.patch) { const old = patch; scene.remove(old.mesh); old.geo.dispose(); patch = new PowderPatch(scene, Q.patch, Math.round(18 / Q.patch) + 1); }
+  if (patch) { patch.world = world; patch.grid = Q.grid; patch.syncDefines(Q.lowq); snowUniforms.uPatchCell.value = patch.cell; patch.reset(); }
   if (world) world.setUltra(Q.ultra, patch ? [patch.mesh.material] : []);
   if (world) world.setTreeDetail(Q.ultra);
   if (world) world.setSkyLight(Q.ultra, renderer);
@@ -527,7 +528,14 @@ function updateSpecial(dt) {
   return true;
 }
 let hasPrevSki = false;
-const prevSki = [{ tx: 0, tz: 0, hx: 0, hz: 0 }, { tx: 0, tz: 0, hx: 0, hz: 0 }];
+const prevSki = [{ tx: 0, tz: 0, hx: 0, hz: 0, lx: 0, lz: 0, rx: 0, rz: 0 }, { tx: 0, tz: 0, hx: 0, hz: 0, lx: 0, lz: 0, rx: 0, rz: 0 }];
+/** Durchgehendes Spurband: verbindet die Kanten vom letzten Bild mit den jetzigen. Einzelne Rechtecke pro Bild ergeben an
+ *  den Rändern einen Sägezahn (jedes leicht anders gedreht), das Band hat glatte, gemeinsame Kanten. */
+function trackRibbon(q, cx, cz, rx, rz, w, depth, g) {
+  const lx = cx - rx * w, lz = cz - rz * w, Rx = cx + rx * w, Rz = cz + rz * w;
+  if (hasPrevSki && Math.hypot(cx - (q.lx + q.rx) / 2, cz - (q.lz + q.rz) / 2) < 0.4 + phys.speed * 0.08) tracks.quad(q.lx, q.lz, -1, q.rx, q.rz, 1, Rx, Rz, 1, lx, lz, -1, depth, g);
+  q.lx = lx; q.lz = lz; q.rx = Rx; q.rz = Rz;
+}
 
 const fmt = (t) => {
   const m = Math.floor(t / 60), s = t - m * 60;
@@ -1010,7 +1018,7 @@ function setKind(kind, seed) {
   game.bestDist = parseInt(localStorage.getItem(BEST_D_KEY + sfx) || '0', 10) || 0;
   C.cfg.treeMul = Q.trees;
   C.setMode(kind === 'endless', seed || 1 + Math.floor(Math.random() * 1e6), style, cupDef ? cupDef.disc : disc, cupDef);
-  if (patch) { const pm = patch.mesh.material, on = !!C.cfg.heli; if (!!pm.defines.HELISUN !== on) { if (on) pm.defines.HELISUN = 1; else delete pm.defines.HELISUN; pm.needsUpdate = true; } }
+  if (patch) patch.syncDefines(Q.lowq);
   world.setMood(null, true);   // Himmel und Licht zurück auf den klaren Tag (Heli und Freeride setzen Sonne und Nebel selbst)
   world.setMode();
   applyMood();
@@ -2170,8 +2178,9 @@ function stampTracks() {
     const a = vis.plow * 1.05, ca = Math.cos(a), sa = Math.sin(a);
     const fx = f.x * ca + r.x * sa, fz = f.z * ca + r.z * sa, rx = r.x * ca - f.x * sa, rz = r.z * ca - f.z * sa;
     const bw = 0.15 + phys.pow * 0.08, hx = p.x + fx * 0.78, hz = p.z + fz * 0.78, tx = p.x - fx * 0.78, tz = p.z - fz * 0.78;
-    tracks.quad(tx - rx * bw, tz - rz * bw, -1, tx + rx * bw, tz + rz * bw, 1, hx + rx * bw, hz + rz * bw, 1, hx - rx * bw, hz - rz * bw, -1, depth * (0.12 + 0.88 * boardEdge), skidG * 0.6);
-    const q = prevSki[0];
+    const q = prevSki[0], bd = depth * (0.12 + 0.88 * boardEdge), bw2 = bw * 0.75;
+    tracks.quad(tx - rx * bw2, tz - rz * bw2, -1, tx + rx * bw2, tz + rz * bw2, 1, hx + rx * bw2, hz + rz * bw2, 1, hx - rx * bw2, hz - rz * bw2, -1, bd, skidG * 0.6);
+    trackRibbon(q, p.x, p.z, rx, rz, bw, bd, skidG * 0.6);
     if (hasPrevSki && (skidG > 0.12 || phys.off > 0.3)) tracks.quad(q.tx, q.tz, 0, q.hx, q.hz, 0, hx, hz, 0, tx, tz, 0, 0.25 + skidG * 0.35, Math.max(skidG, phys.off * 0.6));
     q.tx = tx; q.tz = tz; q.hx = hx; q.hz = hz;
   }
@@ -2207,8 +2216,9 @@ function stampTracks() {
     const cx = p.x + r.x * side * stance, cz = p.z + r.z * side * stance;
     const hx = cx + fx * 0.86, hz = cz + fz * 0.86, tx = cx - fx * 0.8, tz = cz - fz * 0.8;
     const wx = r.x * hw, wz = r.z * hw;
-    tracks.quad(tx - wx, tz - wz, -1, tx + wx, tz + wz, 1, hx + wx, hz + wz, 1, hx - wx, hz - wz, -1, depth, skidG * 0.5);
     const q = prevSki[i];
+    tracks.quad(tx - wx * 0.75, tz - wz * 0.75, -1, tx + wx * 0.75, tz + wz * 0.75, 1, hx + wx * 0.75, hz + wz * 0.75, 1, hx - wx * 0.75, hz - wz * 0.75, -1, depth, skidG * 0.5);
+    trackRibbon(q, cx, cz, r.x, r.z, hw, depth, skidG * 0.5);
     if (hasPrevSki && (skidG > 0.12 || phys.off > 0.3)) {
       tracks.quad(q.tx, q.tz, 0, q.hx, q.hz, 0, hx, hz, 0, tx, tz, 0, 0.22 + skidG * 0.3 + phys.off * 0.3, Math.max(skidG, phys.off * 0.6));
     }
@@ -2835,7 +2845,7 @@ function ultraUniforms() {
   game.mode = 'menu';
   window.addEventListener('beforeunload', saveEndlessBest);
   window.__game = {
-    selectDisc, selectMode, openCup, menuSel, builtSel: () => builtSel, switching: () => switching, tour, tut, TUT, startTutorial, startTour: () => toMenu(true),
+    tracks: () => tracks, selectDisc, selectMode, openCup, menuSel, builtSel: () => builtSel, switching: () => switching, tour, tut, TUT, startTutorial, startTour: () => toMenu(true),
     selectCup, setCupId: (id) => { cupId = id; }, ghost: () => ghost, audio,
     game, phys, inp, keys, airKey, trick, world, skier, camera, renderer, scene, vis, Q, startRun, setKind, toMenu, setCheckpoint, toCheckpoint, chooseQuality, C,
     avalanche: () => triggerAvalanche(), aval: () => aval,

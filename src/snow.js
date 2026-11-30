@@ -6,6 +6,7 @@ export const snowUniforms = {
   uTrackCenter: { value: new THREE.Vector2() },
   uTrackSize: { value: 96 },
   uTrackRes: { value: 2048 },
+  uPatchCell: { value: 0.5 },   // Gitterweite der Pulverschicht (powder.js)
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uClip: { value: new THREE.Vector3(0, 0, 1e9) },   // Heli-Berg: Kacheln nur innerhalb dieses Kreises (x, z, Radius)
   // Rennserie bei Nacht: Lichtinseln von Flutlicht oder Fackeln (x, z, Radius, Stärke), die 24 nächsten an der Kamera
@@ -106,7 +107,7 @@ if (distance(vSnowPos.xz, uClip.xy) > uClip.z) discard;
   vec4 tr = vec4(0.);
   vec2 tgrad = vec2(0.);
   if (tuv.x > 0.003 && tuv.y > 0.003 && tuv.x < 0.997 && tuv.y < 0.997) {
-    float tx = 1.3/uTrackRes;
+    float tx = 2.0/uTrackRes;
     tr = texture2D(uTrack, tuv);
     tgrad.x = texture2D(uTrack, tuv+vec2(tx,0.)).r - texture2D(uTrack, tuv-vec2(tx,0.)).r;
     tgrad.y = texture2D(uTrack, tuv+vec2(0.,tx)).r - texture2D(uTrack, tuv-vec2(0.,tx)).r;
@@ -201,6 +202,7 @@ attribute float aLayer;
 uniform sampler2D uTrack;
 uniform vec2 uTrackCenter;
 uniform float uTrackSize;
+uniform float uPatchCell;
 #endif
 attribute float aU;
 attribute float aPow;
@@ -215,8 +217,13 @@ varying float vSunF;`)
 #ifdef PATCH
 {
   // Pulverschicht: wo Spuren liegen, ist der Schnee weggeschoben (Rinne), sonst steht er bis zu 30 cm hoch
+  // über die Gitterweite gemittelt: schmale Skirillen fallen sonst zwischen die Eckpunkte, die Rinne wirkt abgehackt
   vec2 tuvP = (position.xz - uTrackCenter) / uTrackSize + 0.5;
-  float trD = texture2D(uTrack, tuvP).r;
+  float tq = uPatchCell * 0.5 / uTrackSize;
+  float trD = texture2D(uTrack, tuvP).r * 0.28
+    + (texture2D(uTrack, tuvP + vec2(tq, 0.)).r + texture2D(uTrack, tuvP - vec2(tq, 0.)).r + texture2D(uTrack, tuvP + vec2(0., tq)).r + texture2D(uTrack, tuvP - vec2(0., tq)).r) * 0.13
+    + (texture2D(uTrack, tuvP + vec2(tq, tq)).r + texture2D(uTrack, tuvP - vec2(tq, tq)).r + texture2D(uTrack, tuvP + vec2(tq, -tq)).r + texture2D(uTrack, tuvP - vec2(tq, -tq)).r) * 0.05;
+  trD = min(1.0, trD * 1.6);
   transformed.y += aLayer * (1.0 - smoothstep(0.08, 0.5, trD));
 }
 #endif
@@ -240,6 +247,7 @@ vAO = aAO;`);
 }
 
 // ---------------------------------------------------------------- Spuren-Textur
+const AA_MARGIN = 0.07;   // m, etwa 1,5 Bildpunkte der Spurtextur
 export class SnowTracks {
   constructor(renderer, size = 96, res = 2048) {
     this.renderer = renderer;
@@ -296,6 +304,15 @@ export class SnowTracks {
   /** Viereck in Weltkoordinaten (x,z), e0..e3 = Randkoordinate für weichen Rand, r = Rillentiefe, g = abgeschabt. */
   quad(x0, z0, e0, x1, z1, e1, x2, z2, e2, x3, z3, e3, r, g) {
     if (this.count >= this.maxQuads) return;
+    // Rillen mit weichem Rand: quer etwas verbreitert, damit der Übergang über mehrere Bildpunkte der Spurtextur geht.
+    // Sonst wird eine schräg verlaufende Spur treppig (Sägezahn an den Rändern).
+    if (e0 === -1 && e1 === 1 && e2 === 1 && e3 === -1) {
+      const m = AA_MARGIN;
+      let ax = x1 - x0, az = z1 - z0, l = Math.hypot(ax, az) || 1; ax *= m / l; az *= m / l;
+      x0 -= ax; z0 -= az; x1 += ax; z1 += az;
+      let bx = x2 - x3, bz = z2 - z3; l = Math.hypot(bx, bz) || 1; bx *= m / l; bz *= m / l;
+      x3 -= bx; z3 -= bz; x2 += bx; z2 += bz;
+    }
     const p = this.pos, v = this.val;
     let i = this.count * 18, j = this.count * 12;
     const put = (x, z, e) => { p[i++] = x; p[i++] = z; p[i++] = e; v[j++] = r; v[j++] = g; };

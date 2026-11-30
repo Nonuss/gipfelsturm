@@ -18,7 +18,7 @@ import { createTour } from './tour.js';
 import { CUP, MOODS, cupById, medalFor, MEDALS, MEDAL_NAME } from './cup.js';
 import { GameAudio } from './audio.js';
 import { Q, setTier, ORDER } from './quality.js';
-import { PowderPatch } from './powder.js';
+import { PowderPatch, PATCH_SINK } from './powder.js';
 import { setupTouch, updateTouch, touch, isTouch, viewSize, view } from './touch.js';
 import { Avalanche } from './avalanche.js';
 import * as HG from './heligen.js';
@@ -2489,7 +2489,7 @@ function updateSkier(dt) {
     const trD = 0.7 * phys.pow * (0.22 + 0.78 * boardEdge), keep = 1 - smoothstep(0.08, 0.5, trD);
     // + 2,7 cm: Schicht liegt 1,2 cm über dem Gelände, dazu ein Teil der Brett-Einsinktiefe (BOARD_Y) – der Belag liegt
     // dann gut 1 cm im Pulver, die Oberseite bleibt sichtbar
-    boardLift += ((phys.grounded && Q.patch > 0 && pk > 0 ? layer * keep + 0.027 * pk : 0) - boardLift) * k(14);
+    boardLift += ((phys.grounded && Q.patch > 0 && pk > 0 ? Math.max(0, layer - PATCH_SINK) * keep + 0.027 * pk : 0) - boardLift) * k(14);
     if (Q.patch > 0) skier.root.position.y += boardLift;
     else skier.root.position.y -= phys.sink * 0.8 * (0.2 + 0.8 * boardEdge);
   } else skier.root.position.y -= phys.sink * (Q.patch > 0 ? 0.12 : 0.8);

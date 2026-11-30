@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Skier } from './skier.js';
 import { SKIS, BOARDS, makeSki, makeBoardGeo, STAT_NAMES } from './gear.js';
-import { shop, CATALOG, OUTFITS, LEGEND_TIMES } from './shop.js';
+import { shop, CATALOG, OUTFITS, LEGEND_TIMES, SOCIAL, SOCIAL_BONUS, social } from './shop.js';
 const DISC_NAME = { sl: 'Slalom', gs: 'Riesentorlauf', sg: 'Super-G', dh: 'Abfahrt' };
 const sec = (v) => v.toFixed(1).replace('.', ',') + ' s';
 
@@ -164,12 +164,19 @@ export class Shop3D {
       <nav class="s3-left">
         <div class="s3-tabs" role="tablist">${Object.keys(TAB_NAMES).map((t) => `<button role="tab" data-t="${t}">${TAB_NAMES[t]}</button>`).join('')}</div>
         <ul class="s3-list"></ul>
+        <section class="s3-social" aria-label="Punkte für ein Abo">
+          <b>Hol dir ${num(SOCIAL_BONUS)} Punkte</b>
+          <span>Abonnier uns auf Instagram, YouTube und TikTok.</span>
+          <div class="s3-soc">${SOCIAL.map((c) => `<a href="${c.url}" target="_blank" rel="noopener noreferrer" data-s="${c.id}">${c.name}</a>`).join('')}</div>
+          <small class="s3-socnote" aria-live="polite"></small>
+        </section>
       </nav>
       <div class="s3-stage" aria-hidden="true"></div>
       <aside class="s3-detail" aria-live="polite"></aside>
       <p class="s3-hint">Ziehen zum Drehen · ↑ ↓ wählen · Enter kaufen oder anlegen · Esc zurück</p>`;
     (document.getElementById('app') || document.body).appendChild(root);
     root.querySelector('.s3-x').addEventListener('click', () => this.close());
+    for (const a of root.querySelectorAll('.s3-soc a')) a.addEventListener('click', () => { const got = social.visit(a.dataset.s); if (got) this.flash = 1; this.renderSocial(got); });
     for (const b of root.querySelectorAll('.s3-tabs button')) b.addEventListener('click', () => this.setTab(b.dataset.t));
     // Drehen per Ziehen (Maus und Finger), Abstand per Mausrad
     const st = root.querySelector('.s3-stage');
@@ -186,6 +193,7 @@ export class Shop3D {
     if (!this.isOpen) return;
     const k = e.code;
     if (e.target instanceof HTMLInputElement) return;
+    if (e.target instanceof HTMLAnchorElement && (k === 'Enter' || k === 'Space')) { e.stopImmediatePropagation(); return; }   // Kanal-Link öffnet sich selbst, sonst nichts (kein Kauf, kein Start)
     const list = CATALOG[this.tab], i = list.findIndex((q) => q.id === this.sel[this.tab]);
     if (k === 'Escape') this.close();
     else if (k === 'ArrowDown' || k === 'KeyS') this.select(list[(i + 1) % list.length].id, true);
@@ -216,7 +224,21 @@ export class Shop3D {
     this.flash = 1;
     this.dress(); this.renderUI();
   }
+  /** Kanäle: geöffnete markiert, Hinweis wie viele noch fehlen oder dass die Punkte gutgeschrieben sind. */
+  renderSocial(got) {
+    const left = SOCIAL.filter((c) => !social.isOpen(c.id)).length;
+    for (const a of this.ui.querySelectorAll('.s3-soc a')) {
+      const on = social.isOpen(a.dataset.s), c = SOCIAL.find((q) => q.id === a.dataset.s);
+      a.classList.toggle('on', on);
+      a.setAttribute('aria-label', `${c.name}${on ? ', geöffnet' : ''}, öffnet in neuem Fenster`);
+    }
+    this.ui.querySelector('.s3-socnote').textContent = got ? `Danke! ${num(got)} Punkte gutgeschrieben.`
+      : social.state.paid ? 'Danke fürs Abonnieren, die Punkte hast du schon.'
+      : left === SOCIAL.length ? 'Öffnet in einem neuen Fenster.' : `Noch ${left === 1 ? 'ein Kanal' : left + ' Kanäle'}, dann gibt es die Punkte.`;
+    this.ui.querySelector('.s3-wallet b').textContent = `${num(shop.wallet)} Punkte`;
+  }
   renderUI() {
+    if (!this._soc) { this._soc = true; this.renderSocial(0); }
     const cat = this.tab, list = CATALOG[cat];
     this.ui.querySelector('.s3-wallet b').textContent = `${num(shop.wallet)} Punkte`;
     const ul = this.ui.querySelector('.s3-list');

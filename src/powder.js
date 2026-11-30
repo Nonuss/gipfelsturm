@@ -7,6 +7,10 @@ import { makeSnowMaterial } from './snow.js';
 
 const LAYER_MAX = 0.3;     // Schichtdicke bei vollem Pulver (m)
 const HELI_T = 100;        // Kachelgröße des Heli-Bergs (heliworld.js T)
+// Die Schicht liegt mit ihrem Grund knapp unter dem Boden. Wo sie dünn ist (Rand, wenig Pulver), deckt der Boden sie also
+// ganz zu, statt dass zwei gleich hohe Flächen um den Vorrang flackern (das gab dunkle Strichel-Linien als Quadrat um den
+// Fahrer). Sichtbar wird sie erst, wo der Pulver höher steht; dort schneiden sich die Flächen schräg, ohne Kante.
+export const PATCH_SINK = 0.07;
 
 export class PowderPatch {
   constructor(scene, cell = 0.5, n = 37) {
@@ -138,7 +142,7 @@ export class PowderPatch {
       const z = cz + (j - half) * cell;
       for (let i = 0; i < n; i++) {
         const k = j * n + i, x = cx + (i - half) * cell, s = at(x, z);
-        pos[k * 3] = x; pos[k * 3 + 1] = s.h + 0.012; pos[k * 3 + 2] = z;
+        pos[k * 3] = x; pos[k * 3 + 1] = s.h - PATCH_SINK; pos[k * 3 + 2] = z;
         nor[k * 3] = s.nx; nor[k * 3 + 1] = s.ny; nor[k * 3 + 2] = s.nz;
         this.aP[k] = s.p; this.aU[k] = s.u; this.aW[k] = s.w; this.aA[k] = s.a;
         // Rand blendet auf 0: die Schicht geht nahtlos ins Gelände über

@@ -561,3 +561,16 @@ html.rot #tourCard { width: min(330px, calc(100% - 20px)); padding: 10px 14px; }
   .menu.cupopen .mline { font-size: 12px; line-height: 1.25; margin-top: 2px; }
   .menu .cupbox { margin-top: 4px; } .menu .mrow { margin-top: 7px; }
 }
+
+/* Shop: Kanäle abonnieren, einmalig Punkte (unten in der Liste links) */
+#shop3d .s3-social { flex: none; margin-top: 10px; padding: 10px 10px 8px; border-radius: 4px; background: rgba(255, 106, 19, 0.12); border: 1px solid rgba(255, 138, 60, 0.45); display: grid; gap: 4px; }
+#shop3d .s3-social > b { font: italic 800 17px var(--font); color: #ffb37a; letter-spacing: 0.02em; }
+#shop3d .s3-social > span { font-size: 12.5px; line-height: 1.35; opacity: 0.9; }
+#shop3d .s3-soc { display: flex; gap: 5px; margin-top: 2px; }
+#shop3d .s3-soc a { flex: 1; min-width: 0; text-align: center; padding: 7px 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.22); color: #fff; text-decoration: none; font: 700 12px var(--font); letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#shop3d .s3-soc a:hover { background: rgba(255, 255, 255, 0.2); }
+#shop3d .s3-soc a.on { border-color: #63e6b0; color: #a8f3d2; }
+#shop3d .s3-soc a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#shop3d .s3-socnote { font-size: 11px; opacity: 0.75; }
+@media (max-height: 520px) { #shop3d .s3-social { margin-top: 6px; padding: 6px 7px; gap: 2px; } #shop3d .s3-social > span { display: none; } #shop3d .s3-social > b::after { content: " mit einem Abo"; } #shop3d .s3-social > b { font-size: 14px; } #shop3d .s3-soc a { padding: 6px 2px; font-size: 11px; letter-spacing: 0; } }
+html.rot #shop3d .s3-social { margin-top: 6px; padding: 6px 7px; gap: 2px; } html.rot #shop3d .s3-social > span { display: none; } #shop3d .s3-social > b::after { content: " mit einem Abo"; } html.rot #shop3d .s3-social > b { font-size: 14px; } html.rot #shop3d .s3-soc a { padding: 6px 2px; font-size: 11px; letter-spacing: 0; }

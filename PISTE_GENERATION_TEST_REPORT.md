@@ -896,3 +896,14 @@ Die Shop-Münzen eines Serienrennens richteten sich nach der zuletzt gewählten 
 Tests: Heli auf Hoch, Niedrig und Ultra sowie Freeride auf Hoch und Niedrig im Tiefschnee, je Bild mit und ohne Schicht verglichen (Differenzbild ohne Kante), Spurtextur ausgelesen (glatte Linien und Kurven, auch Snowboard), alle Modi mit Ski und Brett gestartet, keine Fehler. Rechenzeit je Spielschritt im Heli 0,3 ms.
 
 Nicht geprüft: an Noahs PC bei echter Bildrate; auf Niedrig bleiben die feinen Skirillen bei sehr schräger Fahrt leicht wellig (Auflösung der Spurtextur 4,7 cm), deutlich weicher als vorher.
+
+## Kante wirklich weg, Kanäle im Shop (v60, 2026-11-30)
+
+| Rückmeldung | Ursache und Änderung |
+|---|---|
+| Das Viereck um den Fahrer ist noch da: dunkle Strichel-Linie immer im selben Abstand vor dem Fahrer | Nachgestellt auf Ultra: Der Rand der Pulverschicht lag seit v59 genau auf dem Boden (gleiche Höhe, gleiche Schattierung). Zwei gleich hohe Flächen flackern beim Zeichnen gegeneinander, und die Umgebungsverdeckung von Ultra malt genau dort dunkle Punkte. Jetzt liegt der Grund der Schicht 7 cm unter dem Boden: Wo sie dünn ist (am Rand, bei wenig Pulver), deckt der Boden sie ganz zu, sichtbar wird sie nur, wo der Pulver höher steht, und dort schneiden sich die Flächen schräg. Mit der alten Lage zeigt dasselbe Bild die Strichel-Linien links und rechts, mit der neuen nicht. Das Brett schwimmt entsprechend 7 cm tiefer auf |
+| Im Shop: 1000 Punkte für ein Abo auf Instagram, YouTube und TikTok | Kasten unten in der Liste links: „Hol dir 1.000 Punkte“, „Abonnier uns auf Instagram, YouTube und TikTok.“ und drei Knöpfe zu den Kanälen (neues Fenster). Ein Abo lässt sich nicht prüfen; gezählt wird, dass alle drei Kanäle geöffnet wurden, dann einmalig 1.000 Punkte. Links ohne Teilen-Zusätze: instagram.com/gipfelsturmgame, youtube.com/@gipfelsturmgame, tiktok.com/@gipfelsturm.the.g |
+
+Tests: Ultra und Hoch im Heli mit Spielkamera und tiefer Kamera, alte und neue Lage im selben Bild verglichen. Shop: Punkte erst nach dem dritten Kanal, nur einmal, Enter auf einem Link kauft nichts und startet kein Rennen (dabei gefundenen Fehler behoben), Handy quer ohne Überlappung. Alle Modi gestartet, keine Fehler.
+
+Nicht geprüft: an Noahs PC; ob die Kanal-Links auf dem Handy die Apps öffnen.

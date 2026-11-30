@@ -98,3 +98,25 @@ export const shop = {
     return true;
   },
 };
+
+// Kanäle von Gipfelsturm. Wer alle drei geöffnet hat, bekommt einmalig 1000 Shop-Punkte (ein Abo lässt sich von hier aus
+// nicht prüfen; gezählt wird das Öffnen des Kanals).
+export const SOCIAL = [
+  { id: 'ig', name: 'Instagram', url: 'https://www.instagram.com/gipfelsturmgame/' },
+  { id: 'yt', name: 'YouTube', url: 'https://www.youtube.com/@gipfelsturmgame' },
+  { id: 'tt', name: 'TikTok', url: 'https://www.tiktok.com/@gipfelsturm.the.g' },
+];
+export const SOCIAL_BONUS = 1000;
+const SOCIAL_KEY = 'gipfelsturm_social';
+export const social = {
+  state: read(SOCIAL_KEY, { open: [], paid: false }),
+  isOpen(id) { return this.state.open.includes(id); },
+  /** Kanal geöffnet: merken; sind alle drei offen, einmalig die Punkte gutschreiben. Gibt die Gutschrift zurück. */
+  visit(id) {
+    if (!this.isOpen(id)) this.state.open.push(id);
+    let got = 0;
+    if (!this.state.paid && SOCIAL.every((c) => this.isOpen(c.id))) { this.state.paid = true; got = shop.earn(SOCIAL_BONUS); }
+    write(SOCIAL_KEY, this.state);
+    return got;
+  },
+};

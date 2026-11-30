@@ -190,7 +190,6 @@ export function makeSnowMaterial(opts = {}) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 });
   if (opts.patch) {
     mat.defines = { PATCH: 1 };
-    mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;
   }
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, snowUniforms);

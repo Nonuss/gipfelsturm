@@ -647,6 +647,14 @@ function buildMenuControls() {
       if (!was) { d.classList.remove('hidden'); b.classList.add('on'); b.setAttribute('aria-expanded', 'true'); d.querySelector('.x').focus(); }
     });
   }
+  // Offenlegung erst beim Öffnen einsetzen: für Spieler gleich, Suchmaschinen sehen den Wohnort nicht im Seitentext
+  document.querySelector('[data-dlg="dlgLegal"]').addEventListener('click', () => {
+    const p = $('legalOwner');
+    if (p.childNodes.length) return;
+    const mail = 'gipfelsturmgame' + '@' + 'gmail.com', a = document.createElement('a');
+    a.href = 'mailto:' + mail; a.textContent = mail;
+    p.append('Medieninhaber: Noah Hofbauer', document.createElement('br'), 'Wohnort: Artstetten-Pöbring, Österreich', document.createElement('br'), 'Kontakt: ', a);
+  });
   for (const x of document.querySelectorAll('.dlg .x')) x.addEventListener('click', () => { const id = x.closest('.dlg').id; closeDlg(); document.querySelector(`[data-dlg="${id}"]`).focus(); });
   for (const b of $('optSound').children) b.addEventListener('click', () => setMuted(b.dataset.v === '0'));
   for (const b of $('optCam').children) b.addEventListener('click', () => toggleView(b.dataset.v === '1'));

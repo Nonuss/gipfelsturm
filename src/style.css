@@ -421,6 +421,10 @@ html.rot .menu .seg.gear button { padding: 6px 10px; font-size: 12px; }
 #donateBtn[hidden], #finDonate[hidden] { display: none; }
 .dlg p.donate { margin: 0 0 10px; font-size: 15px; line-height: 1.45; }
 .dlg p.donate.small { font-size: 13px; opacity: 0.75; }
+.dlg .legal h3 { margin: 16px 0 6px; font: 700 12px var(--font); letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.7; }
+.dlg .legal h3:first-child { margin-top: 0; }
+.dlg .legal p { margin: 0 0 9px; font-size: 14px; line-height: 1.5; }
+.dlg .legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .dlg .donatecta { display: inline-block; margin-top: 4px; color: #fff; text-decoration: none; font-size: 18px; padding: 12px 20px; }
 .findonate { display: block; margin-top: 16px; font-size: 14px; letter-spacing: 0.04em; color: #fff; opacity: 0.8; text-decoration: underline; text-underline-offset: 3px; }
 .findonate:hover, .findonate:focus-visible { opacity: 1; }

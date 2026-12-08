@@ -10,15 +10,17 @@
     var S = localStorage, h = location.hash;
     if (h.indexOf('#umzug=') === 0 || h === '#umzug-leer') {
       // nur übernehmen, wenn wir den Umzug selbst angestoßen haben (kein fremder Link mit erfundenem Spielstand)
-      if (S.getItem(FLAG) === 'try' && h !== '#umzug-leer') merge(JSON.parse(decodeURIComponent(escape(atob(h.slice(7))))));
+      if (/^try/.test(S.getItem(FLAG) || '') && h !== '#umzug-leer') merge(JSON.parse(decodeURIComponent(escape(atob(h.slice(7))))));
       S.setItem(FLAG, 'done');
       history.replaceState(null, '', location.pathname + location.search);
       return;
     }
-    if (S.getItem(FLAG)) return;
+    // bis zu drei Anläufe (beim Rückweg kann der Browser noch eine ältere Fassung dieser Seite ohne Umzug zeigen)
+    var f = S.getItem(FLAG) || '', n = f === '' ? 0 : /^try/.test(f) ? (parseInt(f.slice(3), 10) || 1) : 9;
+    if (n >= 3) return;
     if (navigator.onLine === false) return;
     if (window.matchMedia && matchMedia('(display-mode: standalone)').matches) return;
-    S.setItem(FLAG, 'try');
+    S.setItem(FLAG, 'try' + (n + 1));
     location.replace(OLD + '?zurueck=' + encodeURIComponent(location.origin + location.pathname));
   } catch (e) { /* privater Modus oder gesperrter Speicher: ohne Umzug weiter */ }
 

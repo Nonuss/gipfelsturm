@@ -2102,15 +2102,27 @@ function updateCamera(dt, time) {
     skier.root.updateMatrixWorld(true);
     // Ego-Sicht wie in Ski-Spielen: Kopfposition (wippt mit Hocke und Landung), Blick in Fahrtrichtung leicht nach unten,
     // Kamera ein Stück hinter dem Kopf – so liegen die Skier unten im Bild und der Horizont bleibt sichtbar.
-    fpEye.copy(EYE0).applyMatrix4(skier.bones[2].matrixWorld);
-    skier.pivot.getWorldQuaternion(fpQ);                                   // Körperausrichtung inkl. Flips und Spins
-    if (isSwitch()) fpQ.multiply(fpQ2.setFromAxisAngle(tV.set(0, 1, 0), Math.PI));   // rückwärts: Blick über die Schulter hangabwärts
-    fpTmp.set(0, 0.12, FP_BACK).applyQuaternion(fpQ);                      // hinter den Kopf (Körper-Rückseite = +Z)
-    fpEye.add(fpTmp);
-    fpE.set(-0.34 - 0.06 * vis.crouch - 0.05 * vis.plow + vis.dip * 0.22 + (phys.grounded ? 0 : 0.08), 0, -vis.lean * 0.22);
+    // Augenpunkt: Kopfknochen, aber nur gedämpft übernommen (sonst wackelt das Bild mit jeder Bewegung der Animation)
+    fpEye.copy(EYE0).applyMatrix4(skier.bones[2].matrixWorld).sub(skier.root.position);
+    if (fpFirst) fpOff.copy(fpEye); else fpOff.lerp(fpEye, 1 - Math.exp(-dt * (phys.grounded ? 9 : 22)));
+    fpEye.copy(skier.root.position).add(fpOff);
+    // Blickrichtung = wohin der Fahrer schaut: Drehungen und Flips voll (nach einem 180er also bergauf), aber ohne das
+    // Querstellen beim Bremsen mit dem Board und ohne das seitliche Stehen auf der Rail (der Kopf bleibt dabei vorne).
+    skier.root.getWorldQuaternion(fpQ);
+    fpE.set(trick.pitch, -(trick.yaw + swYaw) + vis.gRot, 0);
+    fpQ.multiply(fpQ2.setFromEuler(fpE));
+    const bd = BOARD() ? 1 : 0;
+    // Snowboard: Kamera über dem vorderen Fuß und leicht zur Zehenseite, Blick steiler aufs Brett (es läuft schräg durchs Bild)
+    if (bd) {
+      // Snowboard: der Kopf steht seitlich über der Brettmitte; nur seine Höhe übernehmen, Lage fest über dem Brett
+      fpTmp.set(0.14 * (Math.cos(trick.yaw + swYaw) < 0 ? -1 : 1), 0, 0.22).applyQuaternion(fpQ);
+      fpTmp.y = fpOff.y + 0.1;   // Höhe senkrecht, nicht mit dem Hang gekippt
+      fpEye.copy(skier.root.position).add(fpTmp);
+    } else fpEye.add(fpTmp.set(0, 0.12, FP_BACK).applyQuaternion(fpQ));
+    fpE.set(-0.34 - 0.05 * bd - 0.06 * vis.crouch - 0.05 * vis.plow * (1 - bd) + vis.dip * 0.22 + (phys.grounded ? 0 : 0.08), -0.1 * bd * (Math.cos(trick.yaw + swYaw) < 0 ? -1 : 1), -vis.lean * (bd ? 0.12 : 0.22));
     fpQ.multiply(fpQ2.setFromEuler(fpE));
     // am Boden ruhig, in der Luft folgt die Kamera den Drehungen direkt
-    fpCam.slerp(fpQ, camSnap || fpFirst ? 1 : 1 - Math.exp(-dt * (phys.grounded ? 14 : 30)));
+    fpCam.slerp(fpQ, camSnap || fpFirst ? 1 : 1 - Math.exp(-dt * (phys.grounded ? 9 : 30)));
     fpFirst = false;
     // Zittern: Tempo, Rutschen, Tiefschnee, Aufprall
     const shk = (Math.pow(clamp(sp / 35, 0, 1), 2) * 0.006 + phys.skid * 0.0015 + phys.pow * 0.004 * clamp(sp / 20, 0, 1)) * (phys.grounded ? 1 : 0.3) + vis.shake * 0.02;
@@ -2162,12 +2174,15 @@ function updateCamera(dt, time) {
 }
 const FP_BACK = 0.55;                               // Abstand hinter dem Kopf (m)
 const EYE0 = new THREE.Vector3(0, 1.75, -0.04);   // Augenpunkt (Kopfknochen), etwas hinter dem Gesicht, damit die Skispitzen ins Bild kommen
-const fpTmp = new THREE.Vector3(), fpScl = new THREE.Vector3(), fpEye = new THREE.Vector3(), fpQ = new THREE.Quaternion(), fpQ2 = new THREE.Quaternion(), fpCam = new THREE.Quaternion(), fpE = new THREE.Euler(0, 0, 0, 'YXZ');
+const fpOff = new THREE.Vector3(), fpTmp = new THREE.Vector3(), fpScl = new THREE.Vector3(), fpEye = new THREE.Vector3(), fpQ = new THREE.Quaternion(), fpQ2 = new THREE.Quaternion(), fpCam = new THREE.Quaternion(), fpE = new THREE.Euler(0, 0, 0, 'YXZ');
 let fpFirst = true;
 const specM = new THREE.Matrix4(), specQ = new THREE.Quaternion();
 
 // ---------------------------------------------------------------- Spuren & Gischt
 const csTmp = { hx: 0, hz: 0, tx: 0, tz: 0, n: 0 };
+// Spuren entstehen erst ab der Bindung nach hinten: davor liegt der Ski nur auf, der Schnee wird nicht sichtbar platt
+// gedrückt (sonst sieht man in der Ego-Sicht den Abdruck schon vor den Skispitzen und die Ski scheinen zu schweben).
+const TRACK_HEAD = 0.18, TRACK_HEAD_B = 0.14;
 function stampTracks() {
   if (!phys.grounded) { hasPrevSki = false; return; }
   const p = phys.pos, f = phys.fwd, r = phys.right;
@@ -2185,7 +2200,7 @@ function stampTracks() {
     // eine breite Spur; beim Bremsen steht das Brett quer und schiebt Schnee
     const a = vis.plow * 1.05, ca = Math.cos(a), sa = Math.sin(a);
     const fx = f.x * ca + r.x * sa, fz = f.z * ca + r.z * sa, rx = r.x * ca - f.x * sa, rz = r.z * ca - f.z * sa;
-    const bw = 0.15 + phys.pow * 0.08, hx = p.x + fx * 0.78, hz = p.z + fz * 0.78, tx = p.x - fx * 0.78, tz = p.z - fz * 0.78;
+    const bw = 0.15 + phys.pow * 0.08, hx = p.x + fx * TRACK_HEAD_B, hz = p.z + fz * TRACK_HEAD_B, tx = p.x - fx * 0.78, tz = p.z - fz * 0.78;
     const q = prevSki[0], bd = depth * (0.12 + 0.88 * boardEdge), bw2 = bw * 0.75;
     tracks.quad(tx - rx * bw2, tz - rz * bw2, -1, tx + rx * bw2, tz + rz * bw2, 1, hx + rx * bw2, hz + rz * bw2, 1, hx - rx * bw2, hz - rz * bw2, -1, bd, skidG * 0.6);
     trackRibbon(q, p.x, p.z, rx, rz, bw, bd, skidG * 0.6);
@@ -2222,7 +2237,7 @@ function stampTracks() {
     const yaw = side * vis.plow * 0.33 * (Math.cos(trick.yaw + swYaw) < 0 ? -1 : 1);
     const fx = f.x - r.x * yaw, fz = f.z - r.z * yaw;
     const cx = p.x + r.x * side * stance, cz = p.z + r.z * side * stance;
-    const hx = cx + fx * 0.86, hz = cz + fz * 0.86, tx = cx - fx * 0.8, tz = cz - fz * 0.8;
+    const hx = cx + fx * TRACK_HEAD, hz = cz + fz * TRACK_HEAD, tx = cx - fx * 0.8, tz = cz - fz * 0.8;
     const wx = r.x * hw, wz = r.z * hw;
     const q = prevSki[i];
     tracks.quad(tx - wx * 0.75, tz - wz * 0.75, -1, tx + wx * 0.75, tz + wz * 0.75, 1, hx + wx * 0.75, hz + wz * 0.75, 1, hx - wx * 0.75, hz - wz * 0.75, -1, depth, skidG * 0.5);
@@ -2238,7 +2253,7 @@ function stampTracks() {
     const bk = BOARD() ? 0.22 + 0.78 * boardEdge : 1;
     const w = (0.42 + phys.pow * 0.25) * (BOARD() ? 0.75 + 0.25 * boardEdge : 1);
     tracks.quad(p.x - r.x * w - f.x * 0.9, p.z - r.z * w - f.z * 0.9, -1, p.x + r.x * w - f.x * 0.9, p.z + r.z * w - f.z * 0.9, 1,
-      p.x + r.x * w + f.x * 0.9, p.z + r.z * w + f.z * 0.9, 1, p.x - r.x * w + f.x * 0.9, p.z - r.z * w + f.z * 0.9, -1, 0.7 * Math.max(phys.off, phys.pow) * bk, 0.8 * phys.off);
+      p.x + r.x * w + f.x * TRACK_HEAD_B, p.z + r.z * w + f.z * TRACK_HEAD_B, 1, p.x - r.x * w + f.x * TRACK_HEAD_B, p.z - r.z * w + f.z * TRACK_HEAD_B, -1, 0.7 * Math.max(phys.off, phys.pow) * bk, 0.8 * phys.off);
   }
   hasPrevSki = true;
 }

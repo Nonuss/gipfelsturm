@@ -3,8 +3,8 @@
 // landet beim ersten Laden automatisch im Speicher. Ab dann startet das Spiel auch ohne Internet.
 // Neue Versionen: Die Startseite wird bei Verbindung immer frisch geholt (und gespeichert); die Dateien darin haben
 // eindeutige Namen (Vite-Hash), alte Versionen werden beim nächsten Wechsel aufgeräumt.
-const CACHE = 'gipfelsturm-v63';
-const CORE = ['./', './index.html', './manifest.webmanifest', './models/models.glb', './icons/icon-192.png', './icons/icon-512.png', './icons/icon.svg'];
+const CACHE = 'gipfelsturm-v64';
+const CORE = ['./', './index.html', './manifest.webmanifest', './umzug.js', './models/models.glb', './icons/icon-192.png', './icons/icon-512.png', './icons/icon.svg'];
 
 // Beim Installieren auch die gehashten Skripte und Stile aus index.html holen: Beim allerersten Besuch lädt die Seite
 // diese, bevor der Service Worker aktiv ist – ohne diesen Schritt fehlten sie offline.

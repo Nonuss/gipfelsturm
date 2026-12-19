@@ -268,6 +268,7 @@ html.rot body.touch .kicker { font-size: 11px; }
 .menu .cta { background: var(--acc); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3); color: #0b1422; transition: transform 0.12s, background 0.4s, box-shadow 0.4s; }
 .menu .cta:hover { background: var(--acc); filter: brightness(1.08); }
 .menu .cta small { opacity: 0.7; }
+.menu .cta.go { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); filter: brightness(0.94); }
 .mbest { display: grid; gap: 2px; }
 .mbest span { font-size: 12px; letter-spacing: 0.24em; text-transform: uppercase; opacity: 0.7; font-weight: 600; }
 .mbest b { font: italic 800 26px var(--font); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }

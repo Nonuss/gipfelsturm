@@ -1054,6 +1054,15 @@ function runPending() {
   pendingStart = false;
   if (p === 'tut') startTutorial(); else if (p) startRun();
 }
+// Start über Knopf oder Taste: erst das nächste Bild zeigen (Knopf sichtbar gedrückt), dann den Berg bauen.
+// So antwortet das Spiel sofort auf den Klick, statt bis zu einer Sekunde stehen zu bleiben; die Welt ist dieselbe.
+let startQueued = false;
+function startSoon(same) {
+  if (startQueued) return;
+  startQueued = true;
+  $('startBtn').classList.add('go');
+  requestAnimationFrame(() => setTimeout(() => { startQueued = false; $('startBtn').classList.remove('go'); startRun(same); }, 0));
+}
 function startRun(same) {
   // Start während eines Moduswechsels (die neue Welt lädt noch): nicht die alte Welt starten, sondern nach dem Laden
   if (game.mode === 'menu' && switching) { pendingStart = true; return; }
@@ -1814,9 +1823,9 @@ window.addEventListener('keydown', (e) => {
   if (k === 'Enter' && tut.on && tut.i >= TUT.length) { toMenu(true); return; }   // Fahrteil fertig: weiter zum Menü-Rundgang
   if (game.mode === 'run') { const sd = SPECIALS.find((q) => q.key === k || q.key.replace('Digit', 'Numpad') === k); if (sd) { startSpecial(sd); return; } if (k === 'SpecialRandom') { startSpecial(null); return; } }
   if (k === 'Space' || k === 'Enter') {
-    if (game.mode === 'menu' || (game.mode === 'finished' && game.finishT > 1.2)) startRun();
+    if (game.mode === 'menu' || (game.mode === 'finished' && game.finishT > 1.2)) startSoon();
     else if (game.mode === 'run' && (phys.grounded || phys.grind)) jumpQueued = true;   // auch von der Rail abspringen
-  } else if (k === 'KeyR') { if (game.mode !== 'loading') startRun(); }
+  } else if (k === 'KeyR') { if (game.mode !== 'loading') startSoon(); }
   else if (k === 'KeyE') startSkiTrick();
   else if (k === 'KeyF') setCheckpoint();
   else if (k === 'KeyT' || k === 'Backspace') toCheckpoint();
@@ -1835,11 +1844,11 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => { for (const k in keys) { keys[k] = false; airKey[k] = false; } });
 // Handy: Knöpfe, Neigungssteuerung (Erlaubnis wird beim Start-Tipp eingeholt)
 const touchCtl = setupTouch({ isAir: () => game.mode === 'run' && !phys.grounded && phys.crashed <= 0, isRunning: () => game.mode === 'run', onResize: () => resize() });
-$('startBtn').addEventListener('click', () => { if (touchCtl) touchCtl.onStart(); if (game.mode === 'menu') startRun(); });
-$('againBtn').addEventListener('click', () => { if (touchCtl) touchCtl.onStart(); startRun(); });
+$('startBtn').addEventListener('click', () => { if (touchCtl) touchCtl.onStart(); if (game.mode === 'menu') startSoon(); });
+$('againBtn').addEventListener('click', () => { if (touchCtl) touchCtl.onStart(); startSoon(); });
 $('menuBtn').addEventListener('click', () => toMenu());
 $('tutSkip').addEventListener('click', () => toMenu(tut.on && tut.i >= TUT.length));   // Überspringen beendet alles, am Ende des Fahrteils geht es ins Menü weiter
-$('tutStart').addEventListener('click', () => { if (touchCtl) touchCtl.onStart(); startTutorial(); });
+$('tutStart').addEventListener('click', () => { if (touchCtl) touchCtl.onStart(); requestAnimationFrame(() => setTimeout(startTutorial, 0)); });
 $('mPrev').addEventListener('click', () => selectMode(modeIdx - 1));
 $('mNext').addEventListener('click', () => selectMode(modeIdx + 1));
 // Handy und Maus: im Menü seitlich wischen wechselt den Modus
@@ -2827,6 +2836,7 @@ function ultraUniforms() {
   resize();
   buildMenuControls();
   setupDonate();
+  try { renderMode(); } catch {}   // Menütexte sofort zeigen, nicht erst wenn Modelle und Berg geladen sind
   const models = await loadModels();
   world = new World(scene, models);
   skier = new Skier(models);

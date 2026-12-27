@@ -260,30 +260,49 @@ export class Skier {
     this.board.material.side = THREE.DoubleSide;
   }
   /** Ausrüstung am Körper zum Outfit (Gürtel, Startnummer, Rucksack, Schal, Medaille). */
+  /** Realistischer Mensch statt des einfachen Körpers (leute.js). Schuhe, Ski, Brett und Stöcke bleiben, Outfit-Teile wandern mit. */
+  setHeld(h) {
+    this.held = h; this.body.add(h.mesh);
+    for (const m of Object.values(this.skinned)) m.visible = false;
+    h.anziehen(...[this.jacketMat, this.accentMat, this.pantsMat].map((m) => '#' + m.color.getHexString()));
+    const hk = this.headKind, bk = this.bodyKind; this.headKind = this.bodyKind = undefined;
+    this.setHead(hk || null); this.setBody(bk || null);
+    h.ego(!!this.fpv);
+  }
+  /** Knochen, an dem ein Outfit-Teil hängt: beim realistischen Menschen eine Gruppe, die die alten Maße umrechnet. */
+  itemParent(i) {
+    if (!this.held) return this.bones[i];
+    const n = i === HD ? 'Head' : i === CH ? 'Chest' : 'Hips';
+    return (this.heldAd ||= {})[n] ||= this.held.adapter(n);
+  }
+
   setBody(kind) {
     if (this.bodyKind === kind) return;
     this.bodyKind = kind;
     if (this.bodyItems) {
-      for (const [i, g] of [[PEL, this.bodyItems.pel], [CH, this.bodyItems.ch]]) { this.bones[i].remove(g); g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
+      for (const [, g] of [[PEL, this.bodyItems.pel], [CH, this.bodyItems.ch]]) { if (g.parent) g.parent.remove(g); g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
       this.bodyItems = null;
     }
     if (!kind) return;
     this.bodyItems = makeBodyItems(kind);
     this.metalize(this.bodyItems.pel); this.metalize(this.bodyItems.ch);
-    this.bones[PEL].add(this.bodyItems.pel);
-    this.bones[CH].add(this.bodyItems.ch);
+    if (this.held) this.held.passeKoerper(this.bodyItems, kind);
+    this.itemParent(PEL).add(this.bodyItems.pel);
+    this.itemParent(CH).add(this.bodyItems.ch);
     this.bodyItems.pel.visible = this.bodyItems.ch.visible = !this.fpv;
   }
   /** Kopfteil zum Outfit (Weihnachtsmütze mit Bart, Zylinder, Stirnband, Krone) am Kopfknochen. */
   setHead(kind) {
     if (this.headKind === kind) return;
     this.headKind = kind;
-    if (this.head) { this.bones[HD].remove(this.head); this.head.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); this.head = null; }
+    if (this.held) this.held.setKopf(!!kind);   // Kopfteil statt Helm
+    if (this.head) { if (this.head.parent) this.head.parent.remove(this.head); this.head.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); this.head = null; }
     if (!kind) return;
     this.head = makeHeadItem(kind);
     this.metalize(this.head);
     this.head.visible = !this.fpv;
-    this.bones[HD].add(this.head);
+    if (this.held) this.held.passe(this.head, kind);
+    this.itemParent(HD).add(this.head);
   }
 
   /** 'ski' oder 'board' */
@@ -300,6 +319,7 @@ export class Skier {
     if (this.fpv === on) return;
     this.fpv = on;
     for (const m of this.fpvMats) { m.colorWrite = !on; m.depthWrite = !on; }
+    if (this.held) this.held.ego(on);
     if (this.head) this.head.visible = !on;
     if (this.bodyItems) this.bodyItems.pel.visible = this.bodyItems.ch.visible = !on;
   }
@@ -308,6 +328,7 @@ export class Skier {
     this.jacketMat.color.set(jacket);
     this.accentMat.color.set(accent);
     this.pantsMat.color.set(pants);
+    if (this.held) this.held.anziehen(jacket, accent, pants);
   }
 
   /** Setzt Knochen i so, dass der Ruhepunkt p0 nach p1 wandert und um ihn mit R gedreht wird. */
@@ -502,6 +523,7 @@ export class Skier {
       tB.lerp(tD, clamp(s.crouch * 1.4 + air * 0.5 + grab + tuck + crash, 0, 1)).normalize();
       k.pole.quaternion.setFromUnitVectors(DOWN, tB);
     }
+    if (this.held) this.held.folge(this);
   }
 }
 

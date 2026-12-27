@@ -9,6 +9,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as C from './course.js';
 import { World, loadModels, SUN_DIR } from './world.js';
+import { ladeLeute, Held } from './leute.js';
 import { SnowTracks, snowUniforms } from './snow.js';
 import { SkiPhysics } from './physics.js';
 import { Skier, BUTTER_TH } from './skier.js';
@@ -2837,10 +2838,12 @@ function ultraUniforms() {
   buildMenuControls();
   setupDonate();
   try { renderMode(); } catch {}   // Menütexte sofort zeigen, nicht erst wenn Modelle und Berg geladen sind
-  const models = await loadModels();
+  // Menschen (Microsoft Rocketbox, MIT, public/models/menschen/LIZENZ.txt): der Fahrer als realistischer Mensch
+  const [models, leute] = await Promise.all([loadModels(), ladeLeute(isTouch || Q.tier === 'low' || Q.tier === 'minimal')]);
   world = new World(scene, models);
   skier = new Skier(models);
   scene.add(skier.root);
+  if (leute) skier.setHeld(new Held(leute));
   ghost = new Ghost(models, scene);
   // Spiegelung nur für Metallteile (Gold-Ski, Krone, Medaille): eine kleine vorberechnete Umgebung
   let envTex;
@@ -2849,6 +2852,7 @@ function ultraUniforms() {
     onEquip: () => { applyEquip(); applyOutfitUI(); updateWallet(); },
     setGear, getGear: () => gear, customColors: () => outfit, isRot: () => view.rot,
     onClose: () => { $('shopBtn').focus(); },
+    leute, Held,
   });
   skier.setGear(gear);
   // Ohne Echtzeit-Schatten (niedrige Stufe): weicher Kontaktschatten unter dem Fahrer, damit man Höhe und Landung abschätzen kann

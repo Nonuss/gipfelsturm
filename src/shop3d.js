@@ -92,6 +92,7 @@ export class Shop3D {
     this.sk.root.scale.setScalar(1);
     this.turn.add(this.sk.root);
     if (env) this.sk.setEnv(env);
+    if (hooks.leute) this.sk.setHeld(new hooks.Held(hooks.leute));   // die Puppe sieht aus wie der Fahrer im Spiel
     // Ständer für das Ausstellungsstück (Ski oder Brett im Großformat)
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.06, 40), new THREE.MeshStandardMaterial({ color: '#2b2f36', metalness: 0.7, roughness: 0.3 }));
     base.position.set(SX, 0.03, SZ); sc.add(base); this.base = base;

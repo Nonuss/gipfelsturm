@@ -335,7 +335,7 @@ export function makeBodyItems(kind) {
     const n = 1 + Math.floor(Math.random() * 30);
     for (const s of [-1, 1]) {
       const bib = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 0.24), new THREE.MeshStandardMaterial({ map: numberTex(n, '#d7141a'), roughness: 0.8, side: THREE.DoubleSide }));
-      bib.position.set(0, 1.31, s * 0.176); if (s > 0) bib.rotation.y = Math.PI; ch.add(bib);
+      bib.position.set(0, 1.31, s * 0.176); if (s < 0) bib.rotation.y = Math.PI; ch.add(bib);   // Vorderseite der Fläche nach außen, sonst steht die Zahl spiegelverkehrt
     }
   } else if (kind === 'guide') {
     // Lawinen-Rucksack (v29b): flach und abgerundet direkt am Rücken (vorher eine dicke Kiste mit Abstand zum Rücken),

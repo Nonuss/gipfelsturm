@@ -13,8 +13,17 @@ export const snowUniforms = {
   uLamps: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) },
   uLampN: { value: 0 },
   uLampCol: { value: new THREE.Color(1, 0.9, 0.75) },
+  uNah: { value: null }, uNahB: { value: new THREE.Vector4(0, 0, 44, 1 / 2048) }, uNahP: { value: new THREE.Vector3(0, 0, 17) },   // feine Spurenkarte (tiefschnee.js)
 };
 
+// Tiefschnee (tiefschnee.js): Höhe der Spur in m. Kanäle: R Rinne, G Aufwurf (Anteil der Schichtdicke), B aufgewühlt, A gepresst
+const NAH = /* glsl */ `
+uniform sampler2D uNah; uniform vec4 uNahB; uniform vec3 uNahP;   // Mitte, Breite, Bildpunkt / Fahrer, Reichweite
+float dick(float w){ float k = clamp((w - 0.18) / 0.4, 0.0, 1.0); return 0.3 * k * k * (3.0 - 2.0 * k) + 0.02; }
+float nahF(vec2 w){ return smoothstep(uNahP.z, uNahP.z - 2.0, length(w - uNahP.xy)); }
+vec4 nahS(vec2 w){ float f = nahF(w); return f > 0.0 ? texture2D(uNah, (w - uNahB.xy) / uNahB.z + 0.5) * f : vec4(0.0); }
+float nahH(vec4 s, float D){ return (s.g * exp(-s.r * D * 26.0) - s.r) * D; }
+`;
 const FRAG_HEAD = /* glsl */ `
 uniform sampler2D uTrack;
 uniform vec2 uTrackCenter;
@@ -33,6 +42,11 @@ varying float vPow;
 varying float vAO;
 float snowGlint;
 float snowTrack;
+#ifdef TIEF
+float dAO = 1.0, dStrahl = 1.0, dRinne = 0.0, dGrat = 0.0;
+vec3 dGlitz = vec3(0.0);
+${NAH}
+#endif
 
 float sHash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec3 sHash32(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yxz + 33.33); return fract((p3.xxy + p3.yzz) * p3.zyx); }
@@ -49,6 +63,14 @@ float sastrugi(vec2 q){
   float n = sNoise(q) * 0.7 + sNoise(q * 2.3 + 5.1) * 0.3;
   return (1.0 - abs(2.0 * n - 1.0)) * (0.6 + 0.4 * sNoise(q * 0.31 + 2.0));
 }
+#ifdef TIEF
+float nahG(vec2 w, float D){ return nahH(nahS(w), D); }
+vec3 kristalle(vec2 w, vec3 N, vec3 V, float dist, float dichte){   // einzelne Kristalle, ihre Größe wächst mit der Entfernung
+  vec3 H = normalize(V + uSunDir), s = vec3(0.0); float l = log2(max(dist, 1.0) * 0.55), a = floor(l), m = l - a;
+  for (int i = 0; i < 2; i++) { float c = 0.0065 * exp2(a + float(i)); vec2 p = w / c, z = mod(floor(p), 4096.0); vec3 r = sHash32(z); vec2 o = fract(p) - 0.25 - 0.5 * r.xy;
+    vec3 k = normalize(N + (sHash32(z + 17.3) - 0.5) * vec3(1.5, 0.5, 1.5)); float g = smoothstep(0.988, 0.9995, dot(k, H)) * step(r.z, dichte) * smoothstep(0.3, 0.08, length(o)); s += g * mix(vec3(1.0, 0.86, 0.7), vec3(0.75, 0.88, 1.0), sHash12(z + 5.1)) * (i == 0 ? 1.0 - m : m); }
+  return s; }
+#endif
 float glintLayer(vec2 p, float scale, vec3 V, vec3 L){
   vec2 g = p*scale; vec2 id = floor(g); vec2 f = fract(g)-0.5;
   vec3 r = sHash32(id);
@@ -116,6 +138,36 @@ if (distance(vSnowPos.xz, uClip.xy) > uClip.z) discard;
     tr *= fade; tgrad *= fade;
   }
 
+#ifdef TIEF
+  vec2 dGrad = vec2(0.0);
+  {
+    float D = dick(vPow), pul = smoothstep(0.15, 0.5, vPow); vec4 s = nahS(p);
+    float nf = nahF(p);
+    float ers = nf * mix(0.25, 1.0, pul);   // auf fester Piste bleibt die bisherige Spur, im Pulver ersetzt die feine Karte sie ganz
+    tr = mix(tr, vec4(s.r * mix(0.9, 0.12, pul), s.b * mix(0.6, 0.15, pul), 0.0, 0.0), ers); tgrad *= 1.0 - ers;
+    if (nf > 0.0 && rockF < 0.95) {
+      float R = 0.11, R2 = 0.28, h0 = nahH(s, D);
+      vec4 r1 = vec4(0.0), r2 = vec4(nahG(p + vec2(R2, 0.0), D), nahG(p - vec2(R2, 0.0), D), nahG(p + vec2(0.0, R2), D), nahG(p - vec2(0.0, R2), D));
+      if (dot(abs(r2), vec4(1.0)) + abs(h0) > 0.0002) r1 = vec4(nahG(p + vec2(R, R), D), nahG(p + vec2(-R, R), D), nahG(p + vec2(R, -R), D), nahG(p - vec2(R, R), D));   // sonst keine Spur in der Nähe
+      float hm = dot(r1, vec4(0.25)), hm2 = dot(r2, vec4(0.25)), wild = clamp(s.b, 0.0, 1.0);
+      if (dot(abs(r1) + abs(r2), vec4(1.0)) + abs(h0) > 0.0005) {
+        float t = max(uNahB.z * uNahB.w * 1.15, camDist * 0.0012);
+        dGrad = vec2(nahG(p + vec2(t, 0.0), D) - nahG(p - vec2(t, 0.0), D), nahG(p + vec2(0.0, t), D) - nahG(p - vec2(0.0, t), D)) / (2.0 * t);
+        dAO = 1.0 / (1.0 + max(0.0, (hm - h0) * 5.5 + (hm2 - h0) * 2.6)); dGrat = clamp((h0 - hm) * 9.0, 0.0, 1.0); dRinne = clamp(s.r * D * 5.0, 0.0, 1.0);
+        // kurzer Sonnenstrahl über die Spurenkarte: Rinnen werfen echte Schatten in sich
+        vec2 sd = uSunDir.xz; float steig = uSunDir.y + dot(Nw.xz, sd) / max(Nw.y, 0.3), z = 0.8 + 0.4 * sHash12(gl_FragCoord.xy);
+        if (camDist < 45.0) for (int i = 1; i <= 6; i++) { float q = 0.035 * float(i) * z, hs = nahG(p + sd * q, D) - h0 - steig * q; dStrahl = min(dStrahl, 1.0 - smoothstep(0.0, 0.012 + 0.12 * q, hs)); }
+        // aufgewühlter Schnee: Brocken und Krümel
+        if (wild > 0.02) { vec2 q = p * 24.0; float a = sNoise(q), b = sNoise(q + vec2(0.3, 0.0)), c = sNoise(q + vec2(0.0, 0.3)); vec2 q2 = p * 60.0; float a2 = sNoise(q2), b2 = sNoise(q2 + vec2(0.3, 0.0)), c2 = sNoise(q2 + vec2(0.0, 0.3));
+          dGrad += (vec2(b - a, c - a) * 1.3 + vec2(b2 - a2, c2 - a2) * 0.9 * fNear) * wild * (0.35 + 0.65 * pul) * (1.0 - smoothstep(18.0, 40.0, camDist)); }
+      }
+      // Windwellen und Körnung im unberührten Pulver
+      if (camDist < 60.0) { vec2 q = p * vec2(1.7, 0.8); float a = sNoise(q), b = sNoise(q + vec2(0.2, 0.0)), c = sNoise(q + vec2(0.0, 0.2)); dGrad += vec2(b - a, c - a) * 0.16 * pul * (1.0 - smoothstep(25.0, 60.0, camDist)) * nf; }
+      if (camDist < 22.0) { vec3 r = sHash32(floor(p * 95.0)) - 0.5; dGrad += r.xy * 0.14 * (1.0 - smoothstep(8.0, 22.0, camDist)) * (0.4 + 0.6 * wild) * (1.0 - vPiste * (1.0 - wild)); }
+      dGrad *= 1.0 - rockF;
+    }
+  }
+#endif
   // Pistenraupen-Rillen (Cord)
   float ph = vU * (6.2832/0.11);
   float cord = vPiste * (1.0 - smoothstep(0.25, 1.0, fwidth(ph))) * (1.0 - tr.g) * (1.0 - tr.r);
@@ -125,6 +177,9 @@ if (distance(vSnowPos.xz, uClip.xy) > uClip.z) discard;
   float strata = sNoise(vec2(p.x*0.22, vSnowPos.y*1.7)) * 0.6 + sNoise(vec2(p.x*1.3, vSnowPos.y*4.0 + p.y*0.6)) * 0.4;
   grad += vec2(sNoise(p*2.1 + 7.0) - 0.5, strata - 0.5) * 1.6 * rockF * (1.0 - smoothstep(0.12, 0.6, pxw));
   grad += tgrad * 1.9;
+#ifdef TIEF
+  grad += dGrad;
+#endif
 
   Nw = normalize(Nw - vec3(grad.x, 0., grad.y));
   normal = normalize((viewMatrix * vec4(Nw, 0.)).xyz);
@@ -148,10 +203,16 @@ if (distance(vSnowPos.xz, uClip.xy) > uClip.z) discard;
 #ifdef LOWQ
   snowGlint = 0.0;
 #else
+#ifdef TIEF
+  float g3 = glintLayer(p, 2.6, Vw, uSunDir) * (1.0 - smoothstep(50.0, 190.0, camDist)) * smoothstep(8.0, 40.0, camDist) * 0.7 * smoothstep(0.14, 0.07, pxw);
+  snowGlint = g3 * 0.5 * (1.0 - tr.r*0.8) * (1.0 - rockF) * (1.0 + 0.9*vPow);
+  if (camDist < 75.0) { dGlitz = kristalle(p, normalize(Nw + vec3(0.0, 0.6, 0.0)), Vw, camDist, mix(0.3, 0.75, vPow)) * (0.35 + 0.65 * vPow) * (1.0 - rockF) * (1.0 - smoothstep(35.0, 75.0, camDist)); }
+#else
   float g1 = glintLayer(p, 30.0, Vw, uSunDir) * (1.0 - smoothstep(3.0, 20.0, camDist)) * smoothstep(0.012, 0.006, pxw);
   float g2 = glintLayer(p, 9.0, Vw, uSunDir) * (1.0 - smoothstep(12.0, 70.0, camDist)) * smoothstep(1.5, 8.0, camDist) * smoothstep(0.04, 0.02, pxw);
   float g3 = glintLayer(p, 2.6, Vw, uSunDir) * (1.0 - smoothstep(50.0, 190.0, camDist)) * smoothstep(8.0, 40.0, camDist) * 0.7 * smoothstep(0.14, 0.07, pxw);
   snowGlint = (g1 + g2 + g3) * (1.0 - tr.r*0.8) * (1.0 - rockF) * (1.0 + 0.9*vPow);
+#endif
 #endif
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.21, 0.24) * (0.55 + 0.9*strata), rockF);
   snowTrack = max(tr.r, tr.g * 0.6);
@@ -175,6 +236,10 @@ if (uLampN > 0.5) {
 reflectedLight.indirectSpecular *= 0.22;   // Ultra mit Himmelslicht: rauer Schnee spiegelt den Himmel kaum
 reflectedLight.indirectDiffuse *= 1.0 - 0.42 * snowTrack;   // Spurwände: verdichteter Schnee im Eigenschatten
 #endif
+#ifdef TIEF
+reflectedLight.directDiffuse *= dStrahl; reflectedLight.directSpecular *= dStrahl;
+{ vec3 dA = pow(vec3(dAO), vec3(1.25, 0.92, 0.62)); reflectedLight.indirectDiffuse *= dA; reflectedLight.indirectSpecular *= dA; }
+#endif
 reflectedLight.directDiffuse *= vSunF;
 reflectedLight.directSpecular *= vSunF;
 reflectedLight.directSpecular += snowGlint * reflectedLight.directDiffuse * 22.0;
@@ -184,36 +249,70 @@ reflectedLight.directSpecular += snowGlint * reflectedLight.directDiffuse * 22.0
   float fr = pow(1.0 - max(dot(normal, Vv), 0.0), 4.0);
   reflectedLight.indirectDiffuse += vec3(0.55, 0.68, 0.9) * fr * 0.10;
 }
+#if defined(TIEF) && NUM_DIR_LIGHTS > 0
+{
+  // Licht, das durch den Schnee kommt: bläulich aus den Rinnen, hell an dünnen Graten im Gegenlicht. Folgt der Sonnenstärke.
+  vec3 S = directionalLights[0].color * RECIPROCAL_PI * vSunF, V = normalize(cameraPosition - vSnowPos);
+  float hell = clamp(dot(reflectedLight.directDiffuse, vec3(0.333)) / max(dot(S, vec3(0.333)), 1e-3), 0.0, 1.0), gegen = pow(clamp(dot(-V, uSunDir), 0.0, 1.0), 3.0), pu = smoothstep(0.15, 0.5, vPow);
+#ifdef HELISUN
+  float blau = 0.65;
+#else
+  float blau = 1.0;
+#endif
+  reflectedLight.indirectDiffuse += blau * S * vec3(0.05, 0.16, 0.29) * (1.0 - hell) * dRinne * dAO;
+  reflectedLight.indirectDiffuse += S * vec3(0.62, 0.86, 1.0) * gegen * (0.05 + 0.9 * dGrat) * (0.25 + 0.75 * pu) * (0.35 + 0.65 * dStrahl) * (1.0 - 0.6 * hell);
+  reflectedLight.directSpecular += dGlitz * S * 11.0 * smoothstep(0.05, 0.4, hell);
+}
+#endif
 `;
 
 export function makeSnowMaterial(opts = {}) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 });
-  if (opts.patch) {
-    mat.defines = { PATCH: 1 };
-  }
+  if (opts.patch) mat.defines = opts.fein ? { PATCH: 1, FEIN: 1, TIEF: 1 } : { PATCH: 1 };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, snowUniforms);
+    Object.assign(sh.uniforms, snowUniforms, opts.fein || {});
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
+#ifdef FEIN
+// Tiefschnee: feines Gitter, Geländewerte aus dem umlaufenden Speicher (tiefschnee.js)
+uniform sampler2D uG0, uG1; uniform vec4 uGM; uniform vec2 uGF;
+${NAH}
+float aPiste, aU, aPow, aAO, fLayer; vec3 fPos;
+vec4 gHol(sampler2D t, vec2 i){ return texelFetch(t, ivec2(mod(i + uGM.zw + 128.0, 64.0)), 0); }
+vec4 gMix(sampler2D t, vec2 i, vec2 f){ return mix(mix(gHol(t, i), gHol(t, i + vec2(1.0, 0.0)), f.x), mix(gHol(t, i + vec2(0.0, 1.0)), gHol(t, i + vec2(1.0, 1.0)), f.x), f.y); }
+#else
 attribute float aPiste;
-#ifdef PATCH
+attribute float aU;
+attribute float aPow;
+attribute float aAO;
+#endif
+#if defined(PATCH) && !defined(FEIN)
 attribute float aLayer;
 uniform sampler2D uTrack;
 uniform vec2 uTrackCenter;
 uniform float uTrackSize;
 uniform float uPatchCell;
 #endif
-attribute float aU;
-attribute float aPow;
-attribute float aAO;
 varying vec3 vSnowPos;
 varying float vPiste;
 varying float vU;
 varying float vPow;
 varying float vAO;
 varying float vSunF;`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+#ifdef FEIN
+{
+  vec2 lo = position.xz * uGF.x, gi = floor(lo * 2.0 + 0.0001), gf = max(lo * 2.0 - gi, 0.0); vec4 g0 = gMix(uG0, gi, gf), g1 = gMix(uG1, gi, gf);
+  aPiste = g1.x; aU = g1.y; aPow = g1.z; aAO = g1.w; objectNormal = normalize(vec3(g0.z, sqrt(max(0.05, 1.0 - g0.z * g0.z - g0.w * g0.w)), g0.w));
+  float rand = max(abs(lo.x), abs(lo.y)); fLayer = g0.y * smoothstep(uGF.y - 0.1, uGF.y - 3.0, rand);
+  vec2 w = uGM.xy + lo; vec4 s = nahS(w); fPos = vec3(w.x, g0.x + fLayer * (1.0 - s.r + s.g * exp(-s.r * fLayer * 26.0)), w.y);
+}
+#endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-#ifdef PATCH
+#ifdef FEIN
+transformed = fPos;
+#endif
+#if defined(PATCH) && !defined(FEIN)
 {
   // Pulverschicht: wo Spuren liegen, ist der Schnee weggeschoben (Rinne), sonst steht er bis zu 30 cm hoch
   // über die Gitterweite gemittelt: schmale Skirillen fallen sonst zwischen die Eckpunkte, die Rinne wirkt abgehackt
@@ -241,7 +340,7 @@ vAO = aAO;`);
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + FRAG_LIGHT);
   };
-  mat.customProgramCacheKey = () => 'snow-v5-' + (opts.patch ? 'patch' : 'main') + (mat.defines && mat.defines.LOWQ ? 'low' : 'hi') + (mat.defines && mat.defines.HELISUN ? 'sun' : '') + (mat.defines && mat.defines.ULTRA ? 'U' : '');
+  mat.customProgramCacheKey = () => 'snow-v6-' + (opts.patch ? 'patch' : 'main') + (opts.fein ? 'F' : '') + (mat.defines && mat.defines.TIEF ? 'T' : '') + (mat.defines && mat.defines.LOWQ ? 'low' : 'hi') + (mat.defines && mat.defines.HELISUN ? 'sun' : '') + (mat.defines && mat.defines.ULTRA ? 'U' : '');
   return mat;
 }
 

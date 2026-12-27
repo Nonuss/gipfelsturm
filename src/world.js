@@ -236,6 +236,11 @@ export class World {
     });
   }
 
+  /** Feiner Tiefschnee an oder aus (tiefschnee.js). */
+  setTief(on) {
+    for (const m of [this.snowMat, this.snowMatH]) { if (!m || !!(m.defines && m.defines.TIEF) === on) continue; m.defines ||= {}; if (on) m.defines.TIEF = 1; else delete m.defines.TIEF; m.needsUpdate = true; }
+  }
+
   setLowQuality(low) {
     const mh = this.snowMatH;
     if (mh && !!mh.defines.LOWQ !== low) { if (low) mh.defines.LOWQ = 1; else delete mh.defines.LOWQ; mh.needsUpdate = true; }

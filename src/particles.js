@@ -1,5 +1,23 @@
 // Schneestaub (Gischt an den Kanten) und schwebende Eiskristalle in der Luft.
 import * as THREE from 'three';
+import { snowUniforms } from './snow.js';
+
+/** Vorgerechnete Schneewolken: drei Wolken und ein Brocken in einem Bild (R Deckkraft, G Helligkeit). Je Bildpunkt genügt so ein Blick in die Textur. */
+let musterT = null;
+function muster() {
+  if (musterT) return musterT;
+  const n = 128, d = new Uint8Array(n * n * 4 * 2), sst = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const netz = (f) => { const r = new Float32Array((f + 1) * (f + 1)).map(Math.random), h = (p, q) => r[q * (f + 1) + p]; return (x, y) => { x *= f; y *= f; const i = Math.min(f - 1, Math.floor(x)), j = Math.min(f - 1, Math.floor(y)); let a = x - i, b = y - j; a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; }; };
+  for (let k = 0; k < 4; k++) {
+    const o = [netz(4), netz(8), netz(18)];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = (x + 0.5) / n, v = (y + 0.5) / n, f = o[0](u, v) * 0.55 + o[1](u, v) * 0.3 + o[2](u, v) * 0.15, l = Math.hypot(u - 0.5, v - 0.5), rand = sst(0.5, 0.4, l), q = ((y + (k >> 1) * n) * n * 2 + x + (k & 1) * n) * 2;
+      d[q] = 255 * Math.min(1, k === 3 ? sst(0.46, 0.34, l + (f - 0.5) * 0.3) : sst(0.5, 0.08, l + (f - 0.5) * 0.45) * (0.75 + 0.6 * f) * rand);
+      d[q + 1] = 255 * Math.min(1, Math.max(0, 0.58 + (f - 0.5) * 1.7));
+    }
+  }
+  const t = musterT = new THREE.DataTexture(d, n * 2, n * 2, THREE.RGFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
 
 export class Spray {
   constructor(scene, max = 9000) {
@@ -20,17 +38,27 @@ export class Spray {
     g.setAttribute('aData', new THREE.BufferAttribute(this.data, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo = g;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 600 }, uFocus: { value: new THREE.Vector3() } },
-      vertexShader: `attribute vec3 aData; varying float vA; uniform float uScale; uniform vec3 uFocus;
+      uniforms: { uScale: { value: 600 }, uFocus: { value: new THREE.Vector3() }, uSunDir: snowUniforms.uSunDir, uMuster: { value: muster() } },
+      vertexShader: `attribute vec3 aData; varying float vA; varying vec4 vK; varying vec3 vL; uniform vec3 uSunDir; uniform float uScale; uniform vec3 uFocus;
         void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0);
           float dist = -mv.z;
           // Wolken nahe an der Kamera werden durchsichtig, damit der Fahrer bei Stürzen sichtbar bleibt
           vA = aData.y * mix(0.3, 1.0, smoothstep(2.0, 8.0, dist));
           // große Wolken werden nahe am Fahrer durchsichtig: die Figur bleibt auch bei Sturz und im Pulver sichtbar
-          vA *= mix(1.0, mix(0.55, 1.0, smoothstep(1.5, 5.5, length(position - uFocus))), aData.z);
+          vA *= mix(1.0, mix(0.55, 1.0, smoothstep(1.5, 5.5, length(position - uFocus))), max(aData.z, 0.0));
+#ifdef TIEF
+          float s = fract(float(gl_VertexID) * 0.618034), w = s * 6.2832, k = aData.z < -0.5 ? 3.0 : floor(s * 2.999); vec3 sv = (viewMatrix * vec4(uSunDir, 0.0)).xyz;
+          vK = vec4(cos(w) * 0.5, sin(w) * 0.5, 0.25 + 0.5 * mod(k, 2.0), 0.25 + 0.5 * floor(k * 0.5)); vL = vec3(sv.x * 1.5, -sv.y * 1.5, 0.98 + 0.05 * pow(max(dot(normalize(mv.xyz), sv), 0.0), 3.0));
+#endif
           gl_PointSize = aData.x * uScale / max(0.1, dist); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying float vA;
+      fragmentShader: `varying float vA; varying vec4 vK; varying vec3 vL; uniform sampler2D uMuster;
         void main(){ vec2 q = gl_PointCoord - 0.5; float d = length(q);
+#ifdef TIEF
+          // Tiefschnee: Wolken mit Struktur, zur Sonne hin hell; Brocken als kleine feste Klumpen
+          if (d > 0.48) discard;
+          vec2 f = texture2D(uMuster, vK.zw + vec2(q.x * vK.x - q.y * vK.y, q.x * vK.y + q.y * vK.x)).rg; float al = f.r * vA; if (al < 0.008) discard;
+          gl_FragColor = vec4(mix(vec3(0.57, 0.70, 0.92), vec3(1.0), clamp(f.g + dot(q, vL.xy), 0.0, 1.0)) * vL.z, al); return;
+#endif
           float a = smoothstep(0.5, 0.05, d) * vA; if (a < 0.004) discard;
           vec3 col = mix(vec3(0.78, 0.86, 1.0), vec3(1.0), smoothstep(0.25, -0.35, q.y) * 0.8 + 0.2);
           gl_FragColor = vec4(col * 0.98, a); }`,
@@ -64,13 +92,15 @@ export class Spray {
       pos[j] += vel[j] * dt; pos[j + 1] += vel[j + 1] * dt; pos[j + 2] += vel[j + 2] * dt;
       const t = Math.max(0, life[i] / maxLife[i]);
       data[j] = size0[i] * (1 + (1 - t) * grow[i]);
-      data[j + 1] = t * t * alp[i] * Math.min(1, (1 - t) * 12);
-      data[j + 2] = grow[i] > 2.3 ? 1 : 0;
+      data[j + 1] = (grow[i] < 0 ? Math.min(1, t * 4) : t * t) * alp[i] * Math.min(1, (1 - t) * 12);
+      data[j + 2] = grow[i] > 2.3 ? 1 : grow[i] < 0 ? -1 : 0;
     }
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.aData.needsUpdate = true;
   }
 
+  /** Struktur und Licht in den Wolken an oder aus (Tiefschnee, tiefschnee.js). */
+  setTief(on) { const d = this.mat.defines; if (!!d.TIEF === on) return; if (on) d.TIEF = 1; else delete d.TIEF; this.mat.needsUpdate = true; }
   setFocus(p) { this.mat.uniforms.uFocus.value.copy(p); }
 
   resize(h, fov) {

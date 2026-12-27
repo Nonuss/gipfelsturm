@@ -20,6 +20,7 @@ import { CUP, MOODS, cupById, medalFor, MEDALS, MEDAL_NAME } from './cup.js';
 import { GameAudio } from './audio.js';
 import { Q, setTier, ORDER } from './quality.js';
 import { PowderPatch, PATCH_SINK } from './powder.js';
+import { NahSpuren, TiefPatch } from './tiefschnee.js';
 import { setupTouch, updateTouch, touch, isTouch, viewSize, view } from './touch.js';
 import { Avalanche } from './avalanche.js';
 import * as HG from './heligen.js';
@@ -174,6 +175,7 @@ composer.addPass(grade);
 const fxaa = new FXAAPass();
 composer.addPass(fxaa);
 
+let nah = null, tiefKey = '';   // feine Spurenkarte (nur Mittel bis Ultra)
 let world, skier, tracks, spray, dust, patch, blob, aval, snowfall;
 const phys = new SkiPhysics();
 const audio = new GameAudio();
@@ -230,7 +232,14 @@ function applyQuality() {
     if (C.cfg.endless && !C.cfg.heli) scene.fog.far = Q.view - 30;
   }
   if (dust) dust.points.visible = Q.dust;
-  if (patch && Q.patch > 0 && patch.cell !== Q.patch) { const old = patch; scene.remove(old.mesh); old.geo.dispose(); patch = new PowderPatch(scene, Q.patch, Math.round(18 / Q.patch) + 1); }
+  // Tiefschnee: Mittel bis Ultra mit feiner Schicht und eigener Spurenkarte, darunter die einfache Schicht
+  if (patch && String(Q.tief) !== tiefKey) {
+    tiefKey = String(Q.tief); if (patch.dispose) patch.dispose(); else { scene.remove(patch.mesh); patch.geo.dispose(); patch.mesh.material.dispose(); } if (nah) { nah.dispose(); nah = null; }
+    if (Q.tief) { nah = new NahSpuren(renderer, Q.tief[2], Q.tief[2] >= 2048 ? 44 : 34); patch = new TiefPatch(scene, Q.tief[0], Q.tief[1]); if (phys) nah.update(phys.pos.x, phys.pos.z); }
+    else patch = new PowderPatch(scene, Q.patch || 0.5, Math.round(18 / (Q.patch || 0.5)) + 1);
+    world.setTief(!!Q.tief);
+  }
+  if (patch && !Q.tief && Q.patch > 0 && patch.cell !== Q.patch) { const old = patch; scene.remove(old.mesh); old.geo.dispose(); patch = new PowderPatch(scene, Q.patch, Math.round(18 / Q.patch) + 1); }
   if (patch) { patch.world = world; patch.grid = Q.grid; patch.syncDefines(Q.lowq); snowUniforms.uPatchCell.value = patch.cell; patch.reset(); }
   if (world) world.setUltra(Q.ultra, patch ? [patch.mesh.material] : []);
   if (world) world.setTreeDetail(Q.ultra);
@@ -240,6 +249,7 @@ function applyQuality() {
   // Ultra: mehr Schneestaub (größerer Ringspeicher), mehr Eiskristalle in der Luft
   const sprayMax = Q.ultra ? 16000 : 9000;
   if (spray && spray.max !== sprayMax) { scene.remove(spray.points); spray.geo.dispose(); spray.mat.dispose(); spray = new Spray(scene, sprayMax); }
+  if (spray) spray.setTief(!!Q.tief);
   if (dust) dust.points.geometry.setDrawRange(0, Q.ultra ? 2800 : 1400);
   ultraSlowT = 0; ultraWarned = false;
   resize();
@@ -991,7 +1001,7 @@ function demoUpdate(dt) {
 
 // ---------------------------------------------------------------- Modus
 function resetVisuals() {
-  hasPrevSki = false;
+  hasPrevSki = false; if (nah) nah.luft();
   rew.buf.length = 0; rew.on = false; rew.t = 0;
   Object.assign(vis, { lean: 0, crouch: 0, compress: 0, plow: 0, air: 0, crashAngle: 0, crashSpin: 0, tuck: 0, spin: 0, extend: 0, zoom: 0, shake: 0, crashCam: 0, bcam: 0, rcam: 0, gRot: 0, camSide: 1, flipCam: 0, bigAir: 0, dip: 0 });
   Object.assign(trick, { pitch: 0, yaw: 0, pv: 0, yv: 0, grab: 0, grabT: 0, wasAir: false });
@@ -1007,7 +1017,7 @@ function resetRunState() {
   if (patch) patch.reset();
   phys.reset(C.cfg.endless ? -1 : C.START_D - 1);
   phys.events.length = 0;
-  tracks.clear();
+  tracks.clear(); if (nah) nah.clear();
   game.cp = null;
   world.setFlag(null);
   resetVisuals();
@@ -1430,7 +1440,7 @@ function teleport(x, z, heading) {
   if (patch) patch.reset();
   if (heading !== undefined) phys.heading = heading;
   phys.events.length = 0;
-  tracks.clear();
+  tracks.clear(); if (nah) nah.clear();
   resetVisuals();
 }
 function toCheckpoint() {
@@ -1775,7 +1785,7 @@ function endRewind() {
   skiTrick = null;
   rew.on = false; rew.t = 0;
   phys.events.length = 0;
-  hasPrevSki = false;
+  hasPrevSki = false; if (nah) nah.luft();
   acc = 0;
   if (C.cfg.endless) { world.updateChunks(-phys.pos.z, true, phys.pos.x); game.combo = 1; game.comboT = 0; }
   if (patch) patch.reset();
@@ -2193,11 +2203,19 @@ const csTmp = { hx: 0, hz: 0, tx: 0, tz: 0, n: 0 };
 // Spuren entstehen erst ab der Bindung nach hinten: davor liegt der Ski nur auf, der Schnee wird nicht sichtbar platt
 // gedrückt (sonst sieht man in der Ego-Sicht den Abdruck schon vor den Skispitzen und die Ski scheinen zu schweben).
 const TRACK_HEAD = 0.18, TRACK_HEAD_B = 0.14;
+const sturzP = new THREE.Vector2(1e9, 0);
+/** Feine Spur (tiefschnee.js): halbe Breite hb, Tiefe cut 0 bis 1, Kante 0 bis 1 (schmaler Schnitt auf fester Piste). */
+function nahSki(i, hx, hz, tx, tz, hb, cut, kante) {
+  const dx = hx - tx, dz = hz - tz, l = Math.hypot(dx, dz) || 1, v = phys.vel, vl = Math.max(2, Math.hypot(v.x, v.z)), quer = (v.x * -dz + v.z * dx) / (l * vl);
+  const k = clamp(kante, 0, 1) * (phys.pow < 0.18 ? 0.75 : 0.25), b = hb * (1 - k);
+  nah.ski(i, hx, hz, tx, tz, { cut, hb: b, schub: clamp(quer * Math.min(1, phys.speed / 5), -1, 1), versatz: Math.sign(vis.lean) * (hb - b), pow: phys.pow });
+}
 function stampTracks() {
-  if (!phys.grounded) { hasPrevSki = false; return; }
+  if (!phys.grounded) { hasPrevSki = false; if (nah) nah.luft(); return; }
   const p = phys.pos, f = phys.fwd, r = phys.right;
   if (phys.crashed > 0) {
     tracks.blob(p.x, p.z, 0.9, 0.8, 0.95);
+    if (nah) { nah.luft(); if (Math.hypot(p.x - sturzP.x, p.z - sturzP.y) > 0.38) { sturzP.set(p.x, p.z); nah.mulde(p.x + (Math.random() - 0.5) * 0.4, p.z + (Math.random() - 0.5) * 0.4, 0.3 + Math.random() * 0.2, 0.55 + Math.random() * 0.4, phys.pow); } }
     hasPrevSki = false;
     return;
   }
@@ -2215,6 +2233,8 @@ function stampTracks() {
     tracks.quad(tx - rx * bw2, tz - rz * bw2, -1, tx + rx * bw2, tz + rz * bw2, 1, hx + rx * bw2, hz + rz * bw2, 1, hx - rx * bw2, hz - rz * bw2, -1, bd, skidG * 0.6);
     trackRibbon(q, p.x, p.z, rx, rz, bw, bd, skidG * 0.6);
     if (hasPrevSki && (skidG > 0.12 || phys.off > 0.3)) tracks.quad(q.tx, q.tz, 0, q.hx, q.hz, 0, hx, hz, 0, tx, tz, 0, 0.25 + skidG * 0.35, Math.max(skidG, phys.off * 0.6));
+    const vor = 0.4 * smoothstep(0.2, 0.6, phys.pow);
+    if (nah) nahSki(0, hx + fx * vor, hz + fz * vor, tx, tz, 0.15, 1 - 0.95 * (1 - smoothstep(0.08, 0.5, 0.7 * phys.pow * (0.22 + 0.78 * boardEdge))), boardEdge);
     q.tx = tx; q.tz = tz; q.hx = hx; q.hz = hz;
   }
   // Ski-Trick: die Spur entsteht genau dort, wo der Ski gerade aufliegt. Beim Nose Butter heben sich die Enden, die
@@ -2239,6 +2259,7 @@ function stampTracks() {
         const lat = clamp((slide - along) / 0.05, 0, 1);
         if (lat > 0.05 || nose > 0.2 || across > 0.3 || skiTrick.id === 'slash') tracks.quad(q.tx, q.tz, 0, q.hx, q.hz, 0, hx, hz, 0, tx, tz, 0, 0.2 + 0.3 * lat + 0.15 * nose + 0.35 * across + skidG * 0.3, Math.max(skidG, 0.45 + 0.4 * lat, 0.7 * nose, 0.85 * across));
       }
+      if (nah) nahSki(i, hx, hz, tx, tz, 0.062, clamp(depth + 0.25 * phys.pow, 0, 1) * (1 - 0.45 * nose) * (1 - 0.3 * across), 0);
       q.tx = tx; q.tz = tz; q.hx = hx; q.hz = hz;
     }
   }
@@ -2255,6 +2276,9 @@ function stampTracks() {
     if (hasPrevSki && (skidG > 0.12 || phys.off > 0.3)) {
       tracks.quad(q.tx, q.tz, 0, q.hx, q.hz, 0, hx, hz, 0, tx, tz, 0, 0.22 + skidG * 0.3 + phys.off * 0.3, Math.max(skidG, phys.off * 0.6));
     }
+    // im Pulver teilt der Ski den Schnee schon vor der Bindung, sonst stecken die Schaufeln unter der Schneedecke
+    const vor = 0.5 * smoothstep(0.2, 0.6, phys.pow);
+    if (nah) nahSki(i, hx + fx * vor, hz + fz * vor, tx, tz, 0.062, clamp(depth + 0.25 * phys.pow, 0, 1), Math.abs(vis.lean) * 1.9);
     q.tx = tx; q.tz = tz; q.hx = hx; q.hz = hz;
   }
   if (phys.off > 0.2 || phys.pow > 0.2) {
@@ -2274,7 +2298,7 @@ function emitPowder(dt) {
   if (!phys.grounded || phys.crashed > 0 || phys.pow < 0.12 || phys.speed < 3) return;
   const p = phys.pos, v = phys.vel, f = phys.fwd, r = phys.right, n = phys.normal;
   const carvePlume = clamp(Math.abs(phys.aLat) / 9, 0, 1.4);
-  powAcc += dt * phys.pow * (10 + phys.speed * 2.4 + carvePlume * (30 + phys.speed * 5)) * (Q.ultra ? Q.fx : Math.max(0.8, Q.trees));   // Pulverfahne auch auf Niedrig kräftig
+  powAcc += dt * phys.pow * (10 + phys.speed * 2.4 + carvePlume * (30 + phys.speed * 5)) * (Q.ultra ? Q.fx : Math.max(0.8, Q.trees)) * (Q.tief ? 0.65 : 1);   // Pulverfahne auch auf Niedrig kräftig; mit Struktur (Tiefschnee) genügen weniger, dichtere Wolken
   let count = Math.min(Q.ultra ? 42 : 26, Math.floor(powAcc));
   powAcc -= count;
   if (powAcc > 40) powAcc = 0;
@@ -2284,7 +2308,10 @@ function emitPowder(dt) {
     const x = p.x + r.x * side * 0.3 + f.x * along, y = p.y + 0.15 + Math.random() * 0.3, z = p.z + r.z * side * 0.3 + f.z * along;
     const up = 1.4 + Math.random() * (1.5 + phys.speed * 0.12) + carvePlume * 1.6;
     spray.emit(x, y, z, v.x * (0.3 + Math.random() * 0.25) + r.x * side * (0.8 + Math.random() * 1.8 + carvePlume * 3.2) + n.x * up, v.y * 0.3 + n.y * up, v.z * (0.3 + Math.random() * 0.25) + r.z * side * (0.8 + Math.random() * 1.8 + carvePlume * 3.2) + n.z * up,
-      (0.55 + Math.random() * 0.9) * (Q.ultra ? 0.85 : 1), 1.0 + Math.random() * 1.3, 1.4, 0.45 * (0.5 + phys.pow * 0.6), 2.4);
+      (0.55 + Math.random() * 0.9) * (Q.ultra ? 0.85 : 1), 1.0 + Math.random() * 1.3, 1.4, (Q.tief ? 0.6 : 0.45) * (0.5 + phys.pow * 0.6), 2.4);
+    // Brocken: kleine Klumpen, die weiter fliegen als der Staub und wieder herunterfallen
+    if (Q.tief && Math.random() < 0.8) spray.emit(x, y - 0.1, z, v.x * (0.35 + Math.random() * 0.4) + r.x * side * (0.6 + Math.random() * 2.4 + carvePlume * 3), v.y * 0.4 + 1 + Math.random() * 2.6 + carvePlume * 1.2, v.z * (0.35 + Math.random() * 0.4) + r.z * side * (0.6 + Math.random() * 2.4 + carvePlume * 3),
+      0.02 + 0.07 * Math.random() ** 2, 0.5 + Math.random() * 0.5, 9.8, 0.95, -0.1, 0.35);
   }
 }
 function emitSpray(dt) {
@@ -2379,6 +2406,7 @@ function handleEvents() {
       burst(Math.min(110, 12 + e.impact * 9), 2 + e.impact * 0.35);
       if (e.impact > 8) cloud(Math.min(40, e.impact * 2), 0.8, 2.5);
       tracks.blob(phys.pos.x, phys.pos.z, 0.55 + e.impact * 0.04, 0.8, 0.7);
+      if (nah && phys.pow > 0.15 && e.impact > 2) nah.mulde(phys.pos.x, phys.pos.z, Math.min(0.75, 0.32 + e.impact * 0.03), Math.min(1, 0.5 + e.impact * 0.05), phys.pow);
       if (game.mode === 'run') {
         if (e.airTime > 0.55) game.bestJump = Math.max(game.bestJump, e.dist);
         e.fwtText = fwtLand(e);
@@ -2799,8 +2827,9 @@ function tick(dt, render) {
     updateHud(dt);
     updateZone(dt);
     drawMinimap(dt);
-    patch.update(phys.pos.x, phys.pos.z, C.cfg.endless && Q.patch > 0 && phys.pow > 0.18 && game.mode !== 'menu');
+    patch.update(phys.pos.x, phys.pos.z, C.cfg.endless && Q.patch > 0 && (Q.tief ? true : phys.pow > 0.18) && game.mode !== 'menu');
     tracks.update(phys.pos.x, phys.pos.z);
+    if (nah) nah.update(phys.pos.x, phys.pos.z);
   }
   if (render) { if (shop3d && shop3d.isOpen) shop3d.render(dt); else { if (Q.ultra) ultraUniforms(); composer.render(); } }
 }

@@ -2827,7 +2827,7 @@ function tick(dt, render) {
     updateHud(dt);
     updateZone(dt);
     drawMinimap(dt);
-    patch.update(phys.pos.x, phys.pos.z, C.cfg.endless && Q.patch > 0 && (Q.tief ? true : phys.pow > 0.18) && game.mode !== 'menu');
+    patch.update(phys.pos.x, phys.pos.z, (C.cfg.endless || (-phys.pos.z > C.MESH_D0 + 3 && -phys.pos.z < C.MESH_D1 - 3)) && Q.patch > 0 && (Q.tief ? true : phys.pow > 0.18) && game.mode !== 'menu');
     tracks.update(phys.pos.x, phys.pos.z);
     if (nah) nah.update(phys.pos.x, phys.pos.z);
   }

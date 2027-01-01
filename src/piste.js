@@ -573,7 +573,9 @@ export function surf(x, d) {
   const au = Math.abs(x - c.hub);
   const open = 1 - smoothstep(c.valley * 0.9, c.valley + 25, au) * 0.6;
   SI.edge = edge; SI.groom = groom; SI.lane = ln; SI.u = uu; SI.lx = lxx; SI.kind = c.lk[ln]; SI.hub = c.hub; SI.valley = c.valley;
-  SI.pow = clamp(c.pow * patch * open * (1 - groom) * (1 - 0.7 * smoothstep(0.7, 1.1, slopeNow(c))), 0, 1);
+  // Abseits der Spuren liegt überall Tiefschnee (auch im Freestyle und in sonst festen Zonen), auf den Spuren nur, wo die Zone es will
+  const steil = 1 - 0.7 * smoothstep(0.7, 1.1, slopeNow(c)), tief = 0.82 * (0.85 + 0.15 * patch) * smoothstep(0.8, 6, edge);
+  SI.pow = clamp(Math.max(c.pow * patch * open * (1 - groom), tief) * steil, 0, 1);
   const clump = smoothstep(0.34, 0.6, fbm(x / 95 + S.seed * 0.37, d / 95));
   SI.forest = clamp(c.forest * (0.35 + 0.9 * clump), 0, 1);
   return SI;

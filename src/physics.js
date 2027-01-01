@@ -55,7 +55,7 @@ export class SkiPhysics {
     // Tiefschnee: im Rennen bremst das Gelände neben der Piste, im Freeride-Berg gibt es echten Pulverschnee mit Tiefe
     const sf = surfaceAt(p.x, p.z);
     this.off = smoothstep(-0.5, 4, sf.edge);
-    this.pow = cfg.endless && !this.onDeck ? sf.pow : 0;   // auf einem Dach liegt fester Schnee
+    this.pow = !this.onDeck ? sf.pow : 0;   // auf einem Dach liegt fester Schnee; im Rennen bremst weiter nur 'off' (pw), pow federt und lässt einsinken
     const pw = cfg.endless ? this.pow : this.off;
     let speed = v.length();
     this.sink += ((this.grounded ? this.pow * clamp(0.5 + speed / 25, 0.5, 1.2) * 0.34 : 0) - this.sink) * Math.min(1, dt * 6);

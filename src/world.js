@@ -472,6 +472,7 @@ export class World {
         nor[k * 3] = nrm.x; nor[k * 3 + 1] = nrm.y; nor[k * 3 + 2] = nrm.z;
         aP[k] = 1 - C.smoothstep(-1.5, 2.5, Math.abs(us[c]) - w);
         aU[k] = us[c];
+        aW[k] = C.surfaceAt(x, z).pow;
       }
     }
     const idx = new Uint32Array((rows - 1) * (cols - 1) * 6);

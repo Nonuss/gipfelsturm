@@ -204,7 +204,7 @@ export function surfaceAt(x, z) {
   if (cfg.endless) return P.surf(x, -z);
   const d = -z;
   const e = Math.abs(x - centerXR(d)) - halfWidthR(d);
-  SF.edge = e; SF.groom = 1 - smoothstep(-1.5, 2.5, e); SF.pow = 0; SF.forest = 0; SF.u = x - centerXR(d);
+  SF.edge = e; SF.groom = 1 - smoothstep(-1.5, 2.5, e); SF.pow = 0.82 * (0.9 + 0.1 * Math.sin(x * 0.11 + d * 0.07) * Math.sin(d * 0.045 - x * 0.03)) * smoothstep(0.8, 6, e);   // neben der Piste Tiefschnee SF.forest = 0; SF.u = x - centerXR(d);
   return SF;
 }
 /** Abstand zum Pistenrand: <0 auf der Piste. */

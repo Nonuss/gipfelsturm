@@ -89,6 +89,26 @@ export class PowderPatch {
         return tri(node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1), fi - i, fj - j);
       };
     }
+    if (!C.cfg.endless) {
+      // Rennstrecke: dasselbe Gitter wie world.makeStrip (Spalten world.us um die Mittellinie, Reihen alle 1,5 m ab MESH_D0)
+      const us = this.world && this.world.us; if (!us) return null;
+      const cols = us.length, ST = 1.5, D0 = C.MESH_D0, nrm = new THREE.Vector3();
+      const node = (r, c) => {
+        const key = r * 1e4 + c; let v = cache.get(key); if (v) return v;
+        const d = D0 + r * ST, x = C.centerX(d) + us[c], z = -d;
+        C.terrainNormal(x, z, nrm);
+        v = { h: C.height(x, z), nx: nrm.x, ny: nrm.y, nz: nrm.z, p: 1 - C.smoothstep(-1.5, 2.5, Math.abs(us[c]) - C.halfWidth(d)), u: us[c], w: C.surfaceAt(x, z).pow, a: 1 };
+        cache.set(key, v); return v;
+      };
+      return (x, z) => {
+        const d = -z, fr = (d - D0) / ST, r = Math.floor(fr), v = fr - r, d0 = D0 + r * ST;
+        const xl = x - (C.centerX(d0) + (C.centerX(d0 + ST) - C.centerX(d0)) * v);
+        let c = 0;
+        while (c < cols - 2 && us[c + 1] <= xl) c++;
+        const u = C.clamp((xl - us[c]) / (us[c + 1] - us[c]), 0, 1);
+        return tri(node(r, c), node(r, c + 1), node(r + 1, c), node(r + 1, c + 1), u, v);
+      };
+    }
     const w = this.world, us = w && w.usE;
     if (!us) return null;
     const cols = us.length, dstep = C.CHUNK / w.rowsE;

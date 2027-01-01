@@ -6,6 +6,9 @@ import { SKIS, BOARDS, makeSki, makeBoardGeo, makeHeadItem, makeBodyItems } from
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const PIVOT_Y = 0.85;
+// Halbe Spurbreite im Geradeauslauf: Füße etwa hüftbreit wie bei echten Fahrern (vorher 0,17, das sah mit dem
+// realistischen Körper nach gespreizten Beinen aus). Auch für die Spuren im Schnee.
+export const STAND = 0.118;
 const PEL = 0, CH = 1, HD = 2, TH = [3, 5], SH = [4, 6], UA = [7, 9], FA = [8, 10];
 const L_TH = 0.45, L_SH = 0.42, L_UA = 0.31, L_FA = 0.28;
 
@@ -395,7 +398,8 @@ export class Skier {
     const bTh = this.gear === 'board' ? 0 : s.butterTh !== undefined ? s.butterTh : BUTTER_TH * butter;
     const bLift = bendLift(bTh, this.bendS0, this.bendS1);
     this.bendU.uBendT.value = bTh; this.butterTh = bTh;
-    let c = clamp(Math.max(s.crouch + s.compress * 0.7 + air * 0.25, tuck * 0.9, grab * 0.75, cross * 0.7), 0, 1);
+    // In Fahrt immer leicht in den Knien (nie steif gestreckt), wie echte Fahrer
+    let c = clamp(Math.max(0.2 * clamp(s.speed / 5, 0, 1) * (1 - air) + s.crouch * 0.85 + s.compress * 0.7 + air * 0.25, tuck * 0.9, grab * 0.75, cross * 0.7), 0, 1);
     c = lerp(c, 0.08, Math.max(ext, sup, daffy * 0.7));
     if (crash) c = 0.35;
     const plow = s.plow * (1 - butter);
@@ -407,7 +411,7 @@ export class Skier {
 
     // Becken
     tC.set(Math.sin(lean) * hipH * 0.88, Math.cos(lean) * hipH + bob, 0.05 + 0.10 * c - 0.3 * butter);   // Butter: Hüfte weit nach vorn über die Schuhspitzen
-    eA.set(-(0.10 + 0.30 * c + 0.12 * butter), s.steer * 0.10 + spin * 0.15 + twist * 0.35, -lean * 0.55);
+    eA.set(-(0.10 + 0.30 * c + 0.12 * butter), s.steer * 0.10 + spin * 0.15 + twist * 0.35, -lean * 0.66);   // Hüfte kippt mit in die Kurve
     mR.makeRotationFromEuler(eA);
     this.mPel.copy(this.setBone(PEL, tC, mR, P0));
 
@@ -415,7 +419,7 @@ export class Skier {
     const bend = 0.34 + 0.70 * c - air * 0.12 * (1 - grab) * (1 - tuck) + 0.42 * butter;   // Butter: Brust weit über die Knie
     tC.copy(W0).applyMatrix4(this.mPel);
     const look = s.look || 0;   // rückwärts fahren: Oberkörper dreht mit, Kopf schaut über die Schulter in Fahrtrichtung
-    eA.set(-bend, s.steer * 0.18 + spin * 0.45 + twist * 0.65 + grab * 0.2 + look * 0.55 + (crash ? Math.sin(ca * 1.3) * 0.5 : 0), -lean * 0.18);
+    eA.set(-bend, s.steer * 0.18 + spin * 0.45 + twist * 0.65 + grab * 0.2 + look * 0.55 + (crash ? Math.sin(ca * 1.3) * 0.5 : 0), -lean * 0.08);   // Schultern bleiben fast waagrecht: Knick in der Hüfte (Angulation)
     qA.setFromEuler(eA);
     mR.makeRotationFromQuaternion(qA);
     this.mCh.copy(this.setBone(CH, tC, mR, W0));
@@ -441,7 +445,7 @@ export class Skier {
         f.rotation.set(grab * 0.25 + tuck * 0.1 + (s.edge || 0), side * 0.26, 0);
       } else {
         // Butter (s.narrow): Ski eng zusammen, Knie fast aneinander, wie bei echten Fahrern auf den Schaufeln
-        const stance = (0.17 + 0.07 * Math.abs(lean) + 0.13 * plow + air * 0.03 + grab * 0.03) * (1 - 0.5 * clamp(s.narrow || 0, 0, 1));
+        const stance = (STAND + 0.05 * Math.abs(lean) + 0.13 * plow + air * 0.03 + grab * 0.03) * (1 - 0.5 * clamp(s.narrow || 0, 0, 1));
         // Kante: der Ski kippt um seine Mitte; um die halbe Breite mal Kantenwinkel anheben, damit die untere Kante genau
         // auf dem Schnee liegt statt einzutauchen (auch beim Pflug, wo die Ski nach innen kanten)
         const rollZ = -(edge - side * plow * 0.28) - side * cross * 0.35;
@@ -476,9 +480,10 @@ export class Skier {
         k.hand.z += -0.1 + 0.3 * Math.cos(ca * 1.3 + side);
       } else {
         tC.copy(k.shoulder);
-        tC.x += side * (0.24 + air * 0.16);
-        tC.y += -0.36 - side * lean * 0.10 + air * 0.14;
-        tC.z += -0.30;
+        // Hände vor dem Körper, etwas breiter als die Hüfte, Ellbogen gebeugt (nicht seitlich hängend)
+        tC.x += side * (0.2 + air * 0.16);
+        tC.y += -0.42 - side * lean * 0.10 + air * 0.14;
+        tC.z += -0.33;
         tD.set(side * 0.36, 1.30, -0.36).applyMatrix4(this.mCh);
         k.hand.copy(tC).lerp(tD, clamp(s.crouch, 0, 1) * (1 - air));
         if (spinAbs > 0.01) k.hand.lerp(tD.set(side * 0.34, 1.28, -0.22).applyMatrix4(this.mCh), Math.min(1, spinAbs) * 0.85);
@@ -502,6 +507,13 @@ export class Skier {
         tD.set(side * 0.62, 0.95 - c * 0.18 + air * 0.25, -0.18 - side * 0.12).applyMatrix4(this.mPel);
         k.hand.lerp(tD, 0.85);
       }
+      // Hände federn nach: sie folgen dem Ziel mit etwas Trägheit statt starr am Körper zu kleben (nur der Arm, nicht der Körperweg)
+      k.hand.sub(k.shoulder);
+      if (!k.hf) { k.hf = k.hand.clone(); k.hv = V(0, 0, 0); }
+      const fest = Math.max(grab, tuck, crash ? 1 : 0, sup, cross, daffy), hh = Math.min(dt, 1 / 30);
+      if (!(k.hf.distanceToSquared(k.hand) < 0.9) || !(hh > 0)) { k.hf.copy(k.hand); k.hv.set(0, 0, 0); }
+      else { tC.copy(k.hand).sub(k.hf).multiplyScalar(260 * hh); k.hv.add(tC).multiplyScalar(Math.exp(-19 * hh)); k.hf.addScaledVector(k.hv, hh); k.hf.lerp(k.hand, clamp(fest * 1.5, 0, 1) * (1 - Math.exp(-30 * hh))); k.hand.copy(k.hf); }
+      k.hand.add(k.shoulder);
       tD.set(side * 0.8, -0.45, 0.5);
       ik(k.shoulder, k.hand, L_UA, L_FA, tD, k.elbow);
       tD.negate();

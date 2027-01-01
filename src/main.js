@@ -12,7 +12,7 @@ import { World, loadModels, SUN_DIR } from './world.js';
 import { ladeLeute, Held } from './leute.js';
 import { SnowTracks, snowUniforms } from './snow.js';
 import { SkiPhysics } from './physics.js';
-import { Skier, BUTTER_TH } from './skier.js';
+import { Skier, BUTTER_TH, STAND } from './skier.js';
 import { Ghost } from './ghost.js';
 import { Spray, DiamondDust, SnowFall } from './particles.js';
 import { createTour } from './tour.js';
@@ -2220,7 +2220,7 @@ function stampTracks() {
     return;
   }
   if (phys.speed < 0.15 && hasPrevSki) return;
-  const stance = 0.17 + 0.07 * Math.abs(vis.lean) + 0.13 * vis.plow;
+  const stance = STAND + 0.05 * Math.abs(vis.lean) + 0.13 * vis.plow;
   const depth = clamp(0.5 + 0.3 * phys.pressure + phys.off * 0.3 + phys.pow * 0.35, 0, 1);
   const skidG = clamp(phys.skid / 2.2 + inp.brake * 0.4, 0, 1);
   const hw = 0.062 + phys.off * 0.05 + phys.pow * 0.07;
